@@ -82,4 +82,32 @@ class ApiDocumentationTest extends TestCase
         $this->assertArrayHasKey('components', $data);
         $this->assertArrayHasKey('securitySchemes', $data['components']);
     }
+
+    public function test_api_documentation_routes_are_stateless_without_session_or_csrf_cookies(): void
+    {
+        $uiResponse = $this->get('/docs/api');
+        $uiResponse->assertStatus(200);
+        $this->assertEmpty($uiResponse->headers->getCookies());
+
+        $jsonResponse = $this->get('/docs/api.json');
+        $jsonResponse->assertStatus(200);
+        $this->assertEmpty($jsonResponse->headers->getCookies());
+    }
+
+    public function test_local_storage_serving_routes_are_not_registered(): void
+    {
+        $this->getJson('/storage/test.txt')
+            ->assertStatus(404)
+            ->assertJson([
+                'success' => false,
+                'error' => ['code' => 'not_found'],
+            ]);
+
+        $this->putJson('/storage/test.txt')
+            ->assertStatus(404)
+            ->assertJson([
+                'success' => false,
+                'error' => ['code' => 'not_found'],
+            ]);
+    }
 }
