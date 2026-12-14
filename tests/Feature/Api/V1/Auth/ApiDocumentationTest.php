@@ -23,6 +23,8 @@ class ApiDocumentationTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Pediatric Handover System');
+        $response->assertSee('id="swagger-ui"', false);
+        $response->assertSee('SwaggerUIBundle', false);
     }
 
     public function test_api_documentation_is_forbidden_when_disabled_in_config(): void
@@ -57,6 +59,7 @@ class ApiDocumentationTest extends TestCase
         $this->assertArrayHasKey('/auth/logout-all', $data['paths']);
         $this->assertArrayHasKey('/auth/me', $data['paths']);
         $this->assertArrayHasKey('/profile', $data['paths']);
+        $this->assertArrayHasKey('/profile/link-google', $data['paths']);
         $this->assertArrayHasKey('/patients', $data['paths']);
         $this->assertArrayHasKey('/patients/{patient_id}', $data['paths']);
         $this->assertArrayHasKey('/patients/{patient_id}/updates', $data['paths']);
@@ -66,6 +69,7 @@ class ApiDocumentationTest extends TestCase
         $this->assertArrayHasKey('/admin/doctors', $data['paths']);
         $this->assertArrayHasKey('/admin/doctors/{doctor_id}', $data['paths']);
         $this->assertArrayHasKey('/admin/doctors/{doctor_id}/restore', $data['paths']);
+        $this->assertArrayHasKey('/admin/doctors/{doctor_id}/approve', $data['paths']);
 
         $profilePatch = $data['paths']['/profile']['patch'];
         $this->assertArrayHasKey('responses', $profilePatch);

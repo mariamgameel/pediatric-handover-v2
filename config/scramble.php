@@ -72,9 +72,21 @@ return [
         'enabled' => env('SCRAMBLE_DEV_TOOLS', env('APP_DEBUG', false)),
     ],
 
-    'renderer' => 'elements',
+    'renderer' => env('API_DOCS_RENDERER', 'swagger'),
 
     'renderers' => [
+        /*
+         * Swagger UI config options: https://swagger.io/docs/open-source-tools/swagger-ui/usage/configuration/
+         */
+        'swagger' => [
+            'view' => 'scramble::swagger',
+            'deepLinking' => true,
+            'displayRequestDuration' => true,
+            'persistAuthorization' => true,
+            'tryItOutEnabled' => false,
+            'filter' => true,
+            'docExpansion' => 'list',
+        ],
         /*
          * Stoplight Elements config options: https://docs.stoplight.io/docs/elements/b074dc47b2826-elements-configuration-options
          */
