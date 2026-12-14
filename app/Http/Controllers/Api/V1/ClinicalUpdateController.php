@@ -15,6 +15,7 @@ use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 
 class ClinicalUpdateController extends Controller
 {
@@ -103,13 +104,16 @@ class ClinicalUpdateController extends Controller
 
         /** @var Doctor $author */
         $author = $request->user();
-        $idempotencyKey = $request->header('Idempotency-Key');
+        $rawIdempotencyKey = $request->header('Idempotency-Key');
+        $idempotencyKey = is_string($rawIdempotencyKey) && trim($rawIdempotencyKey) !== ''
+            ? trim($rawIdempotencyKey)
+            : null;
 
         $result = $this->clinicalUpdateService->create(
             $author,
             $patient_id,
             $request->validated(),
-            $idempotencyKey !== null ? (string) $idempotencyKey : null
+            $idempotencyKey
         );
 
         $update = $result['update'];
@@ -120,6 +124,14 @@ class ClinicalUpdateController extends Controller
                 'update' => new ClinicalUpdateResource($update),
             ], null, 200)->header('Idempotent-Replayed', 'true');
         }
+
+        Log::channel('audit')->info('clinical_update.created', [
+            'actor_doctor_id' => $author->doctor_id,
+            'patient_id' => $update->patient_id,
+            'update_id' => $update->update_id,
+            'is_correction' => $update->corrects_update_id !== null,
+            'ip' => $request->ip(),
+        ]);
 
         return ApiResponse::success([
             'update' => new ClinicalUpdateResource($update),

@@ -6,8 +6,8 @@
     <meta name="color-scheme" content="{{ $config->renderer()->get('theme', 'light') }}">
     <title>{{ $config->get('ui.title') ?? config('app.name') . ' - API Docs' }}</title>
 
-    <script src="https://unpkg.com/@stoplight/elements@8.4.2/web-components.min.js"></script>
-    <link rel="stylesheet" href="https://unpkg.com/@stoplight/elements@8.4.2/styles.min.css">
+    <script src="https://unpkg.com/@stoplight/elements@8.4.2/web-components.min.js" integrity="sha384-JQMvMNVvV8QXHXbrUyttKUojmPo2SI/3ztEsfv2seW/Gdqh8uvfVZSc/8rpCSYP4" crossorigin="anonymous"></script>
+    <link rel="stylesheet" href="https://unpkg.com/@stoplight/elements@8.4.2/styles.min.css" integrity="sha384-4SEI8azIKLxyKQW9QIuPrsJaVzrXaKHhlf82/u3KR1Cw5T9lYqsgzg+4MWygH2N2" crossorigin="anonymous">
 
     @include('scramble::dev-tools', ['renderer' => 'elements'])
 

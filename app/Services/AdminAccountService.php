@@ -22,8 +22,9 @@ class AdminAccountService
 
         $query = match ($status) {
             'deleted', 'deactivated' => Doctor::onlyTrashed(),
+            'pending' => Doctor::query()->whereNull('approved_at'),
             'all' => Doctor::withTrashed(),
-            default => Doctor::query(),
+            default => Doctor::query()->whereNotNull('approved_at'),
         };
 
         if (!empty($filters['search'])) {
@@ -96,5 +97,13 @@ class AdminAccountService
     public function restoreDoctor(Doctor $doctor): void
     {
         $doctor->restore();
+    }
+
+    /**
+     * Approve a pending doctor account.
+     */
+    public function approveDoctor(Doctor $doctor): void
+    {
+        $doctor->approve();
     }
 }

@@ -13,6 +13,7 @@ use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 
 class DoctorController extends Controller
 {
@@ -198,6 +199,12 @@ class DoctorController extends Controller
 
         $this->adminAccountService->deleteDoctor($doctor);
 
+        Log::channel('audit')->info('admin.doctor.deactivated', [
+            'actor_doctor_id' => $actingDoctor?->doctor_id,
+            'target_doctor_id' => $doctor->doctor_id,
+            'ip' => $request->ip(),
+        ]);
+
         return ApiResponse::success(null, 'Doctor deactivated successfully.');
     }
 
@@ -271,8 +278,100 @@ class DoctorController extends Controller
         $doctor->refresh();
         $doctor->loadCount('clinicalUpdates');
 
+        Log::channel('audit')->info('admin.doctor.restored', [
+            'actor_doctor_id' => $actingDoctor?->doctor_id,
+            'target_doctor_id' => $doctor->doctor_id,
+            'ip' => $request->ip(),
+        ]);
+
         return ApiResponse::success([
             'doctor' => new AdminDoctorResource($doctor),
         ], 'Doctor restored successfully.');
+    }
+
+    /**
+     * Approve a pending doctor account (Admin only).
+     *
+     * @response 200 {
+     *   "success": true,
+     *   "message": "Doctor approved successfully.",
+     *   "data": {
+     *     "doctor": {
+     *       "doctor_id": "DOC-10001",
+     *       "full_name": "Dr. Sarah Connor",
+     *       "email": "sarah@hospital.local",
+     *       "phone_number": "+201012345678",
+     *       "is_admin": false,
+     *       "status": "active",
+     *       "has_password": true,
+     *       "has_google": false,
+     *       "approved_at": "2026-11-20T18:00:00Z",
+     *       "last_login_at": null,
+     *       "created_at": "2026-11-20T18:00:00Z",
+     *       "updated_at": "2026-11-20T18:00:00Z",
+     *       "deleted_at": null,
+     *       "clinical_updates_count": 0
+     *     }
+     *   }
+     * }
+     * @response 401 {
+     *   "success": false,
+     *   "message": "Unauthenticated.",
+     *   "error": { "code": "unauthenticated" }
+     * }
+     * @response 403 {
+     *   "success": false,
+     *   "message": "This action is unauthorized.",
+     *   "error": { "code": "forbidden" }
+     * }
+     * @response 404 {
+     *   "success": false,
+     *   "message": "Resource not found.",
+     *   "error": { "code": "not_found" }
+     * }
+     * @response 409 {
+     *   "success": false,
+     *   "message": "Doctor is already approved.",
+     *   "error": { "code": "doctor_already_approved" }
+     * }
+     * @response 429 {
+     *   "success": false,
+     *   "message": "Too many requests.",
+     *   "error": { "code": "too_many_requests" }
+     * }
+     */
+    public function approve(Request $request, string $doctor_id): JsonResponse
+    {
+        $actingDoctor = $request->user();
+        if ($actingDoctor !== null && $actingDoctor->doctor_id === $doctor_id) {
+            return ApiResponse::error('This action is unauthorized.', 'forbidden', 403);
+        }
+
+        $doctor = $this->adminAccountService->getDoctor($doctor_id);
+
+        Gate::authorize('approve', $doctor);
+
+        if ($doctor->trashed()) {
+            return ApiResponse::error('Cannot approve a deactivated doctor account.', 'doctor_is_deactivated', 409);
+        }
+
+        if ($doctor->isApproved()) {
+            return ApiResponse::error('Doctor is already approved.', 'doctor_already_approved', 409);
+        }
+
+        $this->adminAccountService->approveDoctor($doctor);
+
+        $doctor->refresh();
+        $doctor->loadCount('clinicalUpdates');
+
+        Log::channel('audit')->info('admin.doctor.approved', [
+            'actor_doctor_id' => $actingDoctor?->doctor_id,
+            'target_doctor_id' => $doctor->doctor_id,
+            'ip' => $request->ip(),
+        ]);
+
+        return ApiResponse::success([
+            'doctor' => new AdminDoctorResource($doctor),
+        ], 'Doctor approved successfully.');
     }
 }

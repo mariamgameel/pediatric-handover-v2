@@ -29,11 +29,13 @@ class AdminCreateCommand extends Command
      */
     public function handle(): int
     {
-        $doctorId = (string) $this->ask('Hospital Doctor ID');
-        $name = (string) $this->ask('Full Name');
-        $email = (string) $this->ask('Email Address');
+        $doctorId = trim((string) $this->ask('Hospital Doctor ID'));
+        $name = trim((string) $this->ask('Full Name'));
+        $email = strtolower(trim((string) $this->ask('Email Address')));
         $password = (string) $this->secret('Password');
         $passwordConfirmation = (string) $this->secret('Confirm Password');
+
+        $doctorIdPattern = (string) config('hospital.doctor_id_pattern', config('hospital.patient_id_pattern', '/^[A-Za-z0-9\-_]+$/'));
 
         $validator = Validator::make([
             'doctor_id' => $doctorId,
@@ -42,10 +44,10 @@ class AdminCreateCommand extends Command
             'password' => $password,
             'password_confirmation' => $passwordConfirmation,
         ], [
-            'doctor_id' => ['required', 'string', 'max:' . config('hospital.doctor_id_max_length', 64)],
+            'doctor_id' => ['required', 'string', 'max:' . config('hospital.doctor_id_max_length', 64), 'regex:' . $doctorIdPattern],
             'full_name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255'],
-            'password' => ['required', 'string', 'min:8', 'same:password_confirmation'],
+            'password' => ['required', 'string', 'min:8', 'max:72', 'same:password_confirmation'],
         ]);
 
         if ($validator->fails()) {
@@ -73,6 +75,7 @@ class AdminCreateCommand extends Command
                     'password' => $password,
                 ]);
                 $byDoctorId->makeAdmin();
+                $byDoctorId->tokens()->delete();
                 $this->info("Restored soft-deleted doctor '{$byDoctorId->full_name}' ({$doctorId}) and promoted to admin.");
                 return self::SUCCESS;
             }
@@ -82,6 +85,7 @@ class AdminCreateCommand extends Command
                 'password' => $password,
             ]);
             $byDoctorId->makeAdmin();
+            $byDoctorId->tokens()->delete();
             $this->info("Promoted existing doctor '{$byDoctorId->full_name}' ({$doctorId}) to admin.");
             return self::SUCCESS;
         }

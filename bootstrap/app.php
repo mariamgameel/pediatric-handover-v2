@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\EnsureDoctorIsActive;
 use App\Http\Middleware\EnsureDoctorIsAdmin;
 use App\Support\ApiResponse;
@@ -28,6 +29,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn () => null);
+
+        $middleware->api(append: [
+            AddSecurityHeaders::class,
+        ]);
 
         $middleware->alias([
             'doctor.active' => EnsureDoctorIsActive::class,

@@ -408,7 +408,7 @@ class ApiProfileTest extends TestCase
         $this->assertSame('+201011112222', $doctor->phone_number);
     }
 
-    public function test_google_linked_doctor_with_password_can_change_email_and_google_id_remains_unchanged(): void
+    public function test_google_linked_doctor_with_password_cannot_change_email(): void
     {
         $doctor = Doctor::factory()->create([
             'google_id' => 'google-sub-linked',
@@ -424,10 +424,16 @@ class ApiProfileTest extends TestCase
                 'current_password' => 'Password123!',
             ]);
 
-        $response->assertStatus(200);
+        $response->assertStatus(403);
+        $response->assertJson([
+            'success' => false,
+            'error' => [
+                'code' => 'email_change_not_allowed',
+            ],
+        ]);
 
         $doctor->refresh();
-        $this->assertSame('linked.new@hospital.local', $doctor->email);
+        $this->assertSame('linked.old@hospital.local', $doctor->email);
         $this->assertSame('google-sub-linked', $doctor->google_id);
     }
 

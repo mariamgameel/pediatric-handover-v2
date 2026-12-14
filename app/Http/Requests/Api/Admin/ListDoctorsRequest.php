@@ -30,7 +30,7 @@ class ListDoctorsRequest extends FormRequest
     {
         return [
             'search' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'status' => ['sometimes', 'nullable', 'string', Rule::in(['active', 'deactivated', 'all'])],
+            'status' => ['sometimes', 'nullable', 'string', Rule::in(['active', 'pending', 'deactivated', 'all'])],
             'direction' => ['sometimes', 'nullable', 'string', Rule::in(['asc', 'desc'])],
             'per_page' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:50'],
             'page' => ['sometimes', 'nullable', 'integer', 'min:1'],

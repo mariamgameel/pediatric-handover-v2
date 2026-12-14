@@ -30,6 +30,7 @@ class DoctorFactory extends Factory
             'phone_number' => fake()->phoneNumber(),
             'profile_image' => null,
             'last_login_at' => null,
+            'approved_at' => now(),
         ];
     }
 
@@ -45,12 +46,23 @@ class DoctorFactory extends Factory
     }
 
     /**
+     * Indicate that the doctor is pending administrator approval.
+     */
+    public function pending(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'approved_at' => null,
+        ]);
+    }
+
+    /**
      * Indicate that the doctor is an administrator.
      */
     public function admin(): static
     {
         return $this->state(fn (array $attributes) => [
             'is_admin' => true,
+            'approved_at' => now(),
         ]);
     }
 }

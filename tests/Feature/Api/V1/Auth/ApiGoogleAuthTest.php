@@ -67,7 +67,7 @@ class ApiGoogleAuthTest extends TestCase
         $this->assertNotNull($doctor->last_login_at);
     }
 
-    public function test_google_login_links_existing_doctor_by_verified_email(): void
+    public function test_google_login_rejects_unlinked_existing_email_with_409_without_auto_linking(): void
     {
         $doctor = Doctor::factory()->create([
             'google_id' => null,
@@ -90,11 +90,16 @@ class ApiGoogleAuthTest extends TestCase
             'id_token' => 'token-to-link',
         ]);
 
-        $response->assertStatus(200);
-        $response->assertJsonPath('data.doctor.is_google_linked', true);
+        $response->assertStatus(409);
+        $response->assertJson([
+            'success' => false,
+            'error' => [
+                'code' => 'account_exists_link_required',
+            ],
+        ]);
 
         $doctor->refresh();
-        $this->assertSame('new-google-sub-222', $doctor->google_id);
+        $this->assertNull($doctor->google_id);
     }
 
     public function test_google_login_fails_if_email_is_unverified(): void
@@ -244,7 +249,7 @@ class ApiGoogleAuthTest extends TestCase
         ]);
     }
 
-    public function test_new_google_account_with_doctor_id_registers_doctor_and_returns_201(): void
+    public function test_new_google_account_with_doctor_id_registers_pending_doctor_and_returns_202(): void
     {
         $mockVerifier = Mockery::mock(GoogleIdTokenVerifier::class);
         $mockVerifier->shouldReceive('verify')
@@ -264,15 +269,15 @@ class ApiGoogleAuthTest extends TestCase
             'device_name' => 'iPad Air',
         ]);
 
-        $response->assertStatus(201);
+        $response->assertStatus(202);
         $response->assertJsonStructure([
             'success',
+            'message',
             'data' => [
-                'token',
-                'token_type',
-                'doctor' => ['doctor_id', 'email', 'is_admin', 'is_google_linked'],
+                'doctor' => ['doctor_id', 'email', 'is_admin', 'is_approved', 'is_google_linked'],
             ],
         ]);
+        $response->assertJsonMissingPath('data.token');
         $response->assertJson([
             'success' => true,
             'data' => [
@@ -280,6 +285,7 @@ class ApiGoogleAuthTest extends TestCase
                     'doctor_id' => 'DOC-GOOG-555',
                     'email' => 'registered.via.google@hospital.local',
                     'is_admin' => false,
+                    'is_approved' => false,
                     'is_google_linked' => true,
                 ],
             ],
@@ -290,6 +296,7 @@ class ApiGoogleAuthTest extends TestCase
             'email' => 'registered.via.google@hospital.local',
             'google_id' => 'google-reg-sub-555',
             'is_admin' => false,
+            'approved_at' => null,
         ]);
     }
 

@@ -41,9 +41,9 @@ class AdminSeeder extends Seeder
             ? (string) config('hospital.admin_name')
             : (string) env('ADMIN_NAME', 'Hospital Admin');
 
-        $email = config('hospital.admin_email') !== null
+        $email = strtolower(trim(config('hospital.admin_email') !== null
             ? (string) config('hospital.admin_email')
-            : (string) env('ADMIN_EMAIL', 'admin@hospital.local');
+            : (string) env('ADMIN_EMAIL', 'admin@hospital.local')));
 
         $password = config('hospital.admin_password') !== null
             ? (string) config('hospital.admin_password')
@@ -93,6 +93,7 @@ class AdminSeeder extends Seeder
                 'password' => $password,
             ]);
             $byDoctorId->makeAdmin();
+            $byDoctorId->tokens()->delete();
 
             return;
         }

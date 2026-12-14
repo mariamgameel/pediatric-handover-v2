@@ -6,8 +6,10 @@ namespace App\Services;
 
 use App\Exceptions\EmailChangeNotAllowedException;
 use App\Models\Doctor;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class ProfileService
 {
@@ -19,6 +21,7 @@ class ProfileService
     public function updateProfile(Doctor $doctor, array $data): Doctor
     {
         $updates = [];
+        $revokeOtherTokens = false;
 
         if (array_key_exists('full_name', $data)) {
             $updates['full_name'] = trim((string) $data['full_name']);
@@ -36,40 +39,100 @@ class ProfileService
             $currentEmail = strtolower((string) $doctor->email);
 
             if ($newEmail !== $currentEmail) {
-                $this->handleEmailChange(
+                $this->validateEmailChange(
                     $doctor,
-                    $newEmail,
                     isset($data['current_password']) ? (string) $data['current_password'] : null
                 );
                 $updates['email'] = $newEmail;
+                $revokeOtherTokens = true;
             }
         }
 
-        if (!empty($updates)) {
-            $doctor->update($updates);
+        if (! empty($updates)) {
+            DB::transaction(function () use ($doctor, $updates, $revokeOtherTokens): void {
+                $doctor->update($updates);
+
+                if ($revokeOtherTokens) {
+                    $this->revokeOtherTokens($doctor);
+                }
+            });
         }
 
         return $doctor;
     }
 
     /**
-     * Handle business rules for doctor email change.
+     * Explicitly link a verified Google account to an authenticated password-based doctor account.
+     *
+     * @param array{sub: string, email: string, email_verified: bool, name: string} $googlePayload
      */
-    private function handleEmailChange(Doctor $doctor, string $newEmail, ?string $currentPassword): void
+    public function linkGoogle(Doctor $doctor, string $currentPassword, array $googlePayload): Doctor
     {
-        // 1. If doctor has NO password (Google-only account)
-        if (empty($doctor->password)) {
-            throw new EmailChangeNotAllowedException('Email cannot be changed for accounts that sign in with Google.');
+        if ($doctor->google_id !== null) {
+            throw new ConflictHttpException('This account is already linked to a Google account.');
         }
 
-        // 2. Doctor has a password: verify current_password
-        if ($currentPassword === null || !Hash::check($currentPassword, $doctor->password)) {
+        if (empty($doctor->password) || ! Hash::check($currentPassword, $doctor->password)) {
             throw ValidationException::withMessages([
                 'current_password' => ['The provided current password does not match our records.'],
             ]);
         }
 
-        // 3. Delete all of the doctor's OTHER Sanctum tokens (keep the token used for this request)
+        if (! $googlePayload['email_verified']) {
+            throw ValidationException::withMessages([
+                'id_token' => ['Google email address is not verified.'],
+            ]);
+        }
+
+        $googleEmail = strtolower(trim($googlePayload['email']));
+        $doctorEmail = strtolower(trim((string) $doctor->email));
+
+        if ($googleEmail !== $doctorEmail) {
+            throw ValidationException::withMessages([
+                'id_token' => ['The Google account email must match your account email address.'],
+            ]);
+        }
+
+        $googleId = $googlePayload['sub'];
+        $existingGoogleOwner = Doctor::withTrashed()
+            ->where('google_id', $googleId)
+            ->where('doctor_id', '!=', $doctor->doctor_id)
+            ->exists();
+
+        if ($existingGoogleOwner) {
+            throw new ConflictHttpException('This Google account is already linked to another doctor.');
+        }
+
+        DB::transaction(function () use ($doctor, $googleId): void {
+            $doctor->update(['google_id' => $googleId]);
+            $this->revokeOtherTokens($doctor);
+        });
+
+        return $doctor;
+    }
+
+    /**
+     * Validate business rules for doctor email change.
+     */
+    private function validateEmailChange(Doctor $doctor, ?string $currentPassword): void
+    {
+        // Block email changes for any account linked to Google (Google-only or hybrid)
+        if (empty($doctor->password) || $doctor->google_id !== null) {
+            throw new EmailChangeNotAllowedException('Email cannot be changed for accounts that sign in with Google.');
+        }
+
+        if ($currentPassword === null || ! Hash::check($currentPassword, $doctor->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['The provided current password does not match our records.'],
+            ]);
+        }
+    }
+
+    /**
+     * Revoke all Sanctum tokens belonging to the doctor except the current request token.
+     */
+    private function revokeOtherTokens(Doctor $doctor): void
+    {
         $currentTokenId = $doctor->currentAccessToken()?->id;
         if ($currentTokenId !== null) {
             $doctor->tokens()->where('id', '!=', $currentTokenId)->delete();

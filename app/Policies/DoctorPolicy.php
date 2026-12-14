@@ -57,4 +57,21 @@ class DoctorPolicy
 
         return true;
     }
+
+    /**
+     * Determine whether the doctor can approve a pending doctor account.
+     * An admin cannot approve their own doctor account.
+     */
+    public function approve(Doctor $user, ?Doctor $doctor = null): bool
+    {
+        if (! $user->isAdmin()) {
+            return false;
+        }
+
+        if ($doctor !== null && $user->doctor_id === $doctor->doctor_id) {
+            return false;
+        }
+
+        return true;
+    }
 }

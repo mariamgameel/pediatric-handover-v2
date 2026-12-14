@@ -16,6 +16,7 @@ use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
@@ -23,7 +24,14 @@ use InvalidArgumentException;
 class AuthController extends Controller
 {
     /**
+     * Static bcrypt hash used for constant-time password verification on lookup misses.
+     */
+    private const DUMMY_BCRYPT_HASH = '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi';
+
+    /**
      * Register a new doctor with email and password.
+     *
+     * Newly registered accounts require administrator approval before authentication tokens are issued.
      */
     public function register(ApiRegisterRequest $request): JsonResponse
     {
@@ -35,17 +43,17 @@ class AuthController extends Controller
             'email' => $validated['email'],
             'password' => $validated['password'],
             'phone_number' => $validated['phone_number'] ?? null,
-            'last_login_at' => now(),
+            'last_login_at' => null,
         ]);
 
-        $deviceName = (string) ($request->input('device_name') ?: 'default');
-        $token = $doctor->createToken($deviceName, ['doctor'])->plainTextToken;
+        Log::channel('audit')->info('auth.register.submitted', [
+            'doctor_id' => $doctor->doctor_id,
+            'ip' => $request->ip(),
+        ]);
 
         return ApiResponse::success([
-            'token' => $token,
-            'token_type' => 'Bearer',
             'doctor' => new DoctorResource($doctor),
-        ], 'Registered successfully.', 201);
+        ], 'Registration submitted and pending administrator approval.', 202);
     }
 
     /**
@@ -53,24 +61,57 @@ class AuthController extends Controller
      */
     public function login(ApiLoginRequest $request): JsonResponse
     {
-        $email = (string) $request->input('email');
-        $password = (string) $request->input('password');
+        $email = strtolower(trim((string) $request->validated('email')));
+        $password = (string) $request->validated('password');
 
         $doctor = Doctor::withTrashed()->where('email', $email)->first();
 
-        if ($doctor === null || $doctor->password === null || !Hash::check($password, $doctor->password)) {
+        $hashToCheck = ($doctor !== null && $doctor->password !== null)
+            ? $doctor->password
+            : self::DUMMY_BCRYPT_HASH;
+
+        $passwordMatches = Hash::check($password, $hashToCheck);
+
+        if ($doctor === null || $doctor->password === null || ! $passwordMatches) {
+            Log::channel('audit')->warning('auth.login.failed', [
+                'email_hash' => hash('sha256', $email),
+                'ip' => $request->ip(),
+            ]);
+
             return ApiResponse::error('Invalid email or password.', 'invalid_credentials', 401);
         }
 
         if ($doctor->trashed()) {
+            Log::channel('audit')->warning('auth.login.rejected_inactive', [
+                'doctor_id' => $doctor->doctor_id,
+                'ip' => $request->ip(),
+            ]);
+
             return ApiResponse::error('Your doctor account is inactive.', 'unauthenticated', 401);
+        }
+
+        if (! $doctor->isApproved()) {
+            Log::channel('audit')->warning('auth.login.rejected_pending', [
+                'doctor_id' => $doctor->doctor_id,
+                'ip' => $request->ip(),
+            ]);
+
+            return ApiResponse::error('Your doctor account is pending administrator approval.', 'account_pending_approval', 403);
         }
 
         $doctor->update(['last_login_at' => now()]);
 
-        $deviceName = (string) ($request->input('device_name') ?: 'default');
+        $deviceName = is_string($request->input('device_name')) && trim($request->input('device_name')) !== ''
+            ? trim($request->input('device_name'))
+            : 'default';
         $abilities = $doctor->isAdmin() ? ['doctor', 'admin'] : ['doctor'];
         $token = $doctor->createToken($deviceName, $abilities)->plainTextToken;
+
+        Log::channel('audit')->info('auth.login.succeeded', [
+            'doctor_id' => $doctor->doctor_id,
+            'is_admin' => $doctor->isAdmin(),
+            'ip' => $request->ip(),
+        ]);
 
         return ApiResponse::success([
             'token' => $token,
@@ -85,7 +126,7 @@ class AuthController extends Controller
     public function google(ApiGoogleAuthRequest $request, GoogleIdTokenVerifier $verifier): JsonResponse
     {
         try {
-            $payload = $verifier->verify((string) $request->input('id_token'));
+            $payload = $verifier->verify((string) $request->validated('id_token'));
         } catch (GoogleServiceUnavailableException $e) {
             return ApiResponse::error(
                 'Google authentication service is currently unavailable. Please try again later.',
@@ -93,44 +134,55 @@ class AuthController extends Controller
                 503
             );
         } catch (InvalidArgumentException $e) {
+            Log::channel('audit')->warning('auth.google.invalid_token', [
+                'ip' => $request->ip(),
+            ]);
+
             return ApiResponse::error($e->getMessage(), 'invalid_token', 401);
         }
 
-        if (!$payload['email_verified']) {
+        if (! $payload['email_verified']) {
             return ApiResponse::error('Google email address is not verified.', 'unverified_email', 422);
         }
 
         $googleId = $payload['sub'];
-        $email = $payload['email'];
+        $email = strtolower(trim($payload['email']));
 
-        // 1. Try finding doctor by google_id
+        // 1. Resolve existing doctor by google_id
         $doctor = Doctor::withTrashed()->where('google_id', $googleId)->first();
 
-        // 2. If not found by google_id, try finding by verified email
-        if ($doctor === null) {
-            $doctor = Doctor::withTrashed()->where('email', $email)->first();
-
-            if ($doctor !== null) {
-                // Reject if already linked to a different Google account
-                if ($doctor->google_id !== null && $doctor->google_id !== $googleId) {
-                    return ApiResponse::error('This account is already linked to a different Google account.', 'conflict', 409);
-                }
-
-                $doctor->update(['google_id' => $googleId]);
-            }
-        }
-
-        // If existing doctor found
         if ($doctor !== null) {
             if ($doctor->trashed()) {
+                Log::channel('audit')->warning('auth.google.rejected_inactive', [
+                    'doctor_id' => $doctor->doctor_id,
+                    'ip' => $request->ip(),
+                ]);
+
                 return ApiResponse::error('Your doctor account is inactive.', 'unauthenticated', 401);
+            }
+
+            if (! $doctor->isApproved()) {
+                Log::channel('audit')->warning('auth.google.rejected_pending', [
+                    'doctor_id' => $doctor->doctor_id,
+                    'ip' => $request->ip(),
+                ]);
+
+                return ApiResponse::error('Your doctor account is pending administrator approval.', 'account_pending_approval', 403);
             }
 
             $doctor->update(['last_login_at' => now()]);
 
-            $deviceName = (string) ($request->input('device_name') ?: 'default');
+            $deviceName = is_string($request->input('device_name')) && trim($request->input('device_name')) !== ''
+                ? trim($request->input('device_name'))
+                : 'default';
             $abilities = $doctor->isAdmin() ? ['doctor', 'admin'] : ['doctor'];
             $token = $doctor->createToken($deviceName, $abilities)->plainTextToken;
+
+            Log::channel('audit')->info('auth.google.login.succeeded', [
+                'doctor_id' => $doctor->doctor_id,
+                'is_admin' => $doctor->isAdmin(),
+                'ip' => $request->ip(),
+            ]);
 
             return ApiResponse::success([
                 'token' => $token,
@@ -139,10 +191,29 @@ class AuthController extends Controller
             ], 'Logged in successfully with Google.');
         }
 
-        // 3. New doctor registration flow
+        // 2. Prevent silent account takeover / linking when email already exists
+        $existingByEmail = Doctor::withTrashed()->where('email', $email)->first();
+
+        if ($existingByEmail !== null) {
+            if ($existingByEmail->trashed()) {
+                return ApiResponse::error('Your doctor account is inactive.', 'unauthenticated', 401);
+            }
+
+            if ($existingByEmail->google_id !== null && $existingByEmail->google_id !== $googleId) {
+                return ApiResponse::error('This account is already linked to a different Google account.', 'conflict', 409);
+            }
+
+            return ApiResponse::error(
+                'An account with this email already exists. Please sign in with your password and link your Google account from your profile.',
+                'account_exists_link_required',
+                409
+            );
+        }
+
+        // 3. New doctor registration flow (pending administrator approval)
         $doctorId = $request->input('doctor_id');
 
-        if (empty($doctorId)) {
+        if (! is_string($doctorId) || trim($doctorId) === '') {
             return ApiResponse::error(
                 'Hospital Doctor ID is required for registration.',
                 'doctor_id_required',
@@ -155,12 +226,16 @@ class AuthController extends Controller
             );
         }
 
+        $doctorId = trim($doctorId);
         $doctorIdLength = (int) config('hospital.doctor_id_max_length', 64);
-        $validator = Validator::make($request->only('doctor_id'), [
+        $doctorIdPattern = (string) config('hospital.doctor_id_pattern', config('hospital.patient_id_pattern', '/^[A-Za-z0-9\-_]+$/'));
+
+        $validator = Validator::make(['doctor_id' => $doctorId], [
             'doctor_id' => [
                 'required',
                 'string',
                 'max:' . $doctorIdLength,
+                'regex:' . $doctorIdPattern,
                 Rule::unique(Doctor::class, 'doctor_id'),
             ],
         ]);
@@ -170,22 +245,22 @@ class AuthController extends Controller
         }
 
         $doctor = Doctor::create([
-            'doctor_id' => (string) $doctorId,
+            'doctor_id' => $doctorId,
             'full_name' => $payload['name'] !== '' ? $payload['name'] : 'Dr. ' . $doctorId,
             'email' => $email,
             'google_id' => $googleId,
             'password' => null,
-            'last_login_at' => now(),
+            'last_login_at' => null,
         ]);
 
-        $deviceName = (string) ($request->input('device_name') ?: 'default');
-        $token = $doctor->createToken($deviceName, ['doctor'])->plainTextToken;
+        Log::channel('audit')->info('auth.google.register.submitted', [
+            'doctor_id' => $doctor->doctor_id,
+            'ip' => $request->ip(),
+        ]);
 
         return ApiResponse::success([
-            'token' => $token,
-            'token_type' => 'Bearer',
             'doctor' => new DoctorResource($doctor),
-        ], 'Registered and logged in successfully with Google.', 201);
+        ], 'Registration submitted and pending administrator approval.', 202);
     }
 
     /**
@@ -206,8 +281,14 @@ class AuthController extends Controller
      */
     public function logout(Request $request): JsonResponse
     {
-        $request->user()?->currentAccessToken()?->delete();
+        $doctor = $request->user();
+        $doctor?->currentAccessToken()?->delete();
         auth()->forgetGuards();
+
+        Log::channel('audit')->info('auth.logout', [
+            'doctor_id' => $doctor?->doctor_id,
+            'ip' => $request->ip(),
+        ]);
 
         return ApiResponse::success(null, 'Logged out successfully.');
     }
@@ -217,8 +298,14 @@ class AuthController extends Controller
      */
     public function logoutAll(Request $request): JsonResponse
     {
-        $request->user()?->tokens()->delete();
+        $doctor = $request->user();
+        $doctor?->tokens()->delete();
         auth()->forgetGuards();
+
+        Log::channel('audit')->info('auth.logout_all', [
+            'doctor_id' => $doctor?->doctor_id,
+            'ip' => $request->ip(),
+        ]);
 
         return ApiResponse::success(null, 'Logged out from all devices.');
     }

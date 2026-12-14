@@ -33,7 +33,7 @@ Route::prefix('v1')->group(function (): void {
 
     // Protected routes
     Route::middleware(['auth:sanctum', 'doctor.active'])->group(function (): void {
-        Route::prefix('auth')->group(function (): void {
+        Route::prefix('auth')->middleware('throttle:api-auth-session')->group(function (): void {
             Route::post('logout', [AuthController::class, 'logout'])->name('api.v1.auth.logout');
             Route::post('logout-all', [AuthController::class, 'logoutAll'])->name('api.v1.auth.logout-all');
             Route::get('me', [AuthController::class, 'me'])->name('api.v1.auth.me');
@@ -42,6 +42,10 @@ Route::prefix('v1')->group(function (): void {
         Route::patch('profile', [ProfileController::class, 'update'])
             ->middleware('throttle:api-profile')
             ->name('api.v1.profile.update');
+
+        Route::post('profile/link-google', [ProfileController::class, 'linkGoogle'])
+            ->middleware('throttle:api-profile')
+            ->name('api.v1.profile.link-google');
 
         $patientIdPattern = trim(trim((string) config('hospital.patient_id_pattern', '/^[A-Za-z0-9\-_]+$/'), '/'), '^$');
         $doctorIdPattern = trim(trim((string) config('hospital.doctor_id_pattern', config('hospital.patient_id_pattern', '/^[A-Za-z0-9\-_]+$/')), '/'), '^$');
@@ -104,6 +108,9 @@ Route::prefix('v1')->group(function (): void {
                 Route::post('doctors/{doctor_id}/restore', [AdminDoctorController::class, 'restore'])
                     ->where('doctor_id', $doctorIdPattern)
                     ->name('api.v1.admin.doctors.restore');
+                Route::post('doctors/{doctor_id}/approve', [AdminDoctorController::class, 'approve'])
+                    ->where('doctor_id', $doctorIdPattern)
+                    ->name('api.v1.admin.doctors.approve');
             });
         });
     });

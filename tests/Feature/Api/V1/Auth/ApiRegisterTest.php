@@ -26,38 +26,41 @@ class ApiRegisterTest extends TestCase
 
         $response = $this->postJson('/api/v1/auth/register', $payload);
 
-        $response->assertStatus(201);
+        $response->assertStatus(202);
         $response->assertJsonStructure([
             'success',
             'message',
             'data' => [
-                'token',
-                'token_type',
                 'doctor' => [
                     'doctor_id',
                     'full_name',
                     'email',
                     'phone_number',
                     'is_admin',
+                    'is_approved',
                     'is_google_linked',
+                    'approved_at',
                     'last_login_at',
                     'created_at',
                     'updated_at',
                 ],
             ],
         ]);
+        $response->assertJsonMissingPath('data.token');
 
         $response->assertJson([
             'success' => true,
+            'message' => 'Registration submitted and pending administrator approval.',
             'data' => [
-                'token_type' => 'Bearer',
                 'doctor' => [
                     'doctor_id' => 'DOC-API-001',
                     'full_name' => 'Dr. Jane Smith',
                     'email' => 'jane.smith@hospital.local',
                     'phone_number' => '+201012345678',
                     'is_admin' => false,
+                    'is_approved' => false,
                     'is_google_linked' => false,
+                    'approved_at' => null,
                 ],
             ],
         ]);
@@ -66,12 +69,13 @@ class ApiRegisterTest extends TestCase
             'doctor_id' => 'DOC-API-001',
             'email' => 'jane.smith@hospital.local',
             'is_admin' => false,
+            'approved_at' => null,
         ]);
 
         $doctor = Doctor::findOrFail('DOC-API-001');
-        $this->assertCount(1, $doctor->tokens);
-        $this->assertSame('iPhone 15 Pro', $doctor->tokens->first()->name);
-        $this->assertNotNull($doctor->last_login_at);
+        $this->assertCount(0, $doctor->tokens);
+        $this->assertNull($doctor->last_login_at);
+        $this->assertFalse($doctor->isApproved());
     }
 
     public function test_doctor_registration_fails_on_duplicate_email(): void

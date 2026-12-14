@@ -41,16 +41,42 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(ClinicalUpdate::class, ClinicalUpdatePolicy::class);
 
         Gate::define('viewApiDocs', function (?Doctor $user = null): bool {
-            return (bool) config('hospital.api_docs_enabled', false);
+            if (! (bool) config('hospital.api_docs_enabled', false)) {
+                return false;
+            }
+
+            if ($this->app->environment(['local', 'testing'])) {
+                return true;
+            }
+
+            return $user !== null && $user->isAdmin();
         });
 
         Password::defaults(function () {
-            return Password::min(8);
+            return Password::min(10)->mixedCase()->numbers();
         });
 
-        RateLimiter::for('api-login', function (Request $request) {
-            $email = strtolower((string) $request->input('email'));
-            return Limit::perMinute(5)->by($request->ip() . '|' . $email);
+        RateLimiter::for('api-login', function (Request $request): array {
+            $rawEmail = $request->input('email');
+            $email = is_string($rawEmail) ? strtolower(trim($rawEmail)) : '';
+            $ip = (string) $request->ip();
+
+            $limits = [
+                Limit::perMinute(5)->by($ip . '|' . $email),
+                Limit::perMinute(20)->by('ip:' . $ip),
+            ];
+
+            if ($email !== '') {
+                $limits[] = Limit::perMinute(10)->by('email:' . $email);
+            }
+
+            return $limits;
+        });
+
+        RateLimiter::for('api-auth-session', function (Request $request) {
+            $doctorId = (string) ($request->user()?->doctor_id ?: $request->ip());
+
+            return Limit::perMinute(60)->by($doctorId);
         });
 
         RateLimiter::for('api-register', function (Request $request) {

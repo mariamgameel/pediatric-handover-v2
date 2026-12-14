@@ -58,9 +58,9 @@ class StoreClinicalUpdateRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            $idempotencyKey = $this->header('Idempotency-Key');
-            if ($idempotencyKey !== null && $idempotencyKey !== '') {
-                if (! preg_match('/^[A-Za-z0-9_-]{8,64}$/', $idempotencyKey)) {
+            if ($this->headers->has('Idempotency-Key')) {
+                $idempotencyKey = $this->header('Idempotency-Key');
+                if (! is_string($idempotencyKey) || ! preg_match('/^[A-Za-z0-9_-]{8,64}$/', trim($idempotencyKey))) {
                     $validator->errors()->add(
                         'idempotency_key',
                         'The idempotency key must be between 8 and 64 alphanumeric characters, underscores, or dashes.'

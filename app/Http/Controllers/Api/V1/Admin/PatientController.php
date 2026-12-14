@@ -15,6 +15,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class PatientController extends Controller
@@ -78,6 +79,12 @@ class PatientController extends Controller
             throw $e;
         }
 
+        Log::channel('audit')->info('admin.patient.created', [
+            'actor_doctor_id' => $request->user()?->doctor_id,
+            'patient_id' => $patient->patient_id,
+            'ip' => $request->ip(),
+        ]);
+
         return ApiResponse::success([
             'patient' => new PatientResource($patient),
         ], 'Patient created successfully.', 201);
@@ -134,6 +141,12 @@ class PatientController extends Controller
 
         $updated = $this->patientService->update($patient, $request->validated());
 
+        Log::channel('audit')->info('admin.patient.updated', [
+            'actor_doctor_id' => $request->user()?->doctor_id,
+            'patient_id' => $updated->patient_id,
+            'ip' => $request->ip(),
+        ]);
+
         return ApiResponse::success([
             'patient' => new PatientResource($updated),
         ], 'Patient updated successfully.');
@@ -180,6 +193,12 @@ class PatientController extends Controller
         Gate::authorize('delete', $patient);
 
         $this->patientService->delete($patient);
+
+        Log::channel('audit')->info('admin.patient.deleted', [
+            'actor_doctor_id' => $request->user()?->doctor_id,
+            'patient_id' => $patient->patient_id,
+            'ip' => $request->ip(),
+        ]);
 
         return ApiResponse::success(null, 'Patient deleted successfully.');
     }

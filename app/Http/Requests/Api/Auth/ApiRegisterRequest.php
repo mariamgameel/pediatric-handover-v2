@@ -20,6 +20,26 @@ class ApiRegisterRequest extends FormRequest
     }
 
     /**
+     * Normalize email and doctor_id before validation.
+     */
+    protected function prepareForValidation(): void
+    {
+        $updates = [];
+
+        if (is_string($this->input('email'))) {
+            $updates['email'] = strtolower(trim($this->input('email')));
+        }
+
+        if (is_string($this->input('doctor_id'))) {
+            $updates['doctor_id'] = trim($this->input('doctor_id'));
+        }
+
+        if ($updates !== []) {
+            $this->merge($updates);
+        }
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, mixed>
@@ -27,12 +47,14 @@ class ApiRegisterRequest extends FormRequest
     public function rules(): array
     {
         $doctorIdLength = (int) config('hospital.doctor_id_max_length', 64);
+        $doctorIdPattern = (string) config('hospital.doctor_id_pattern', config('hospital.patient_id_pattern', '/^[A-Za-z0-9\-_]+$/'));
 
         return [
             'doctor_id' => [
                 'required',
                 'string',
                 'max:' . $doctorIdLength,
+                'regex:' . $doctorIdPattern,
                 Rule::unique(Doctor::class, 'doctor_id'),
             ],
             'full_name' => ['required', 'string', 'max:255'],
@@ -43,9 +65,10 @@ class ApiRegisterRequest extends FormRequest
                 'max:255',
                 Rule::unique(Doctor::class, 'email'),
             ],
-            'password' => ['required', 'string', 'confirmed', Password::defaults()],
+            'password' => ['required', 'string', 'max:72', 'confirmed', Password::defaults()],
             'phone_number' => ['nullable', 'string', 'max:30'],
             'is_admin' => ['prohibited'],
+            'approved_at' => ['prohibited'],
             'device_name' => ['nullable', 'string', 'max:255'],
         ];
     }

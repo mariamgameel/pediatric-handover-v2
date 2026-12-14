@@ -20,6 +20,18 @@ class UpdateProfileRequest extends FormRequest
     }
 
     /**
+     * Normalize email before validation.
+     */
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge([
+                'email' => strtolower(trim($this->input('email'))),
+            ]);
+        }
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, mixed>
@@ -49,21 +61,28 @@ class UpdateProfileRequest extends FormRequest
             ],
             'current_password' => [
                 Rule::requiredIf(function () use ($doctor): bool {
-                    if (!$this->has('email') || empty($doctor?->password)) {
+                    if (! $this->has('email') || empty($doctor?->password) || $doctor->google_id !== null) {
                         return false;
                     }
 
-                    $incomingEmail = strtolower(trim((string) $this->input('email')));
+                    $rawEmail = $this->input('email');
+                    if (! is_string($rawEmail)) {
+                        return false;
+                    }
+
+                    $incomingEmail = strtolower(trim($rawEmail));
                     $currentEmail = strtolower((string) $doctor->email);
 
                     return $incomingEmail !== $currentEmail;
                 }),
                 'string',
+                'max:72',
             ],
             'doctor_id' => ['prohibited'],
             'google_id' => ['prohibited'],
             'password' => ['prohibited'],
             'last_login_at' => ['prohibited'],
+            'approved_at' => ['prohibited'],
             'remember_token' => ['prohibited'],
             'profile_image' => ['prohibited'],
             'deleted_at' => ['prohibited'],
@@ -81,7 +100,7 @@ class UpdateProfileRequest extends FormRequest
                 || $this->exists('email')
                 || $this->exists('phone_number');
 
-            if (!$hasField) {
+            if (! $hasField) {
                 $validator->errors()->add(
                     'payload',
                     'At least one field (full_name, email, or phone_number) must be provided.'
@@ -93,6 +112,7 @@ class UpdateProfileRequest extends FormRequest
                 'google_id',
                 'password',
                 'last_login_at',
+                'approved_at',
                 'remember_token',
                 'profile_image',
                 'deleted_at',

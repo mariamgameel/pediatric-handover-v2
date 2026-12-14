@@ -66,6 +66,7 @@ class Doctor extends Authenticatable
         return [
             'password' => 'hashed',
             'last_login_at' => 'datetime',
+            'approved_at' => 'datetime',
             'is_admin' => 'boolean',
         ];
     }
@@ -106,6 +107,36 @@ class Doctor extends Authenticatable
     }
 
     /**
+     * Normalize email addresses to trimmed lowercase on assignment.
+     *
+     * @return Attribute<string, string>
+     */
+    protected function email(): Attribute
+    {
+        return Attribute::make(
+            set: fn (string $value): string => strtolower(trim($value)),
+        );
+    }
+
+    /**
+     * Determine whether the doctor account has been approved by an administrator.
+     */
+    public function isApproved(): bool
+    {
+        return $this->approved_at !== null;
+    }
+
+    /**
+     * Explicitly approve the doctor account.
+     */
+    public function approve(): self
+    {
+        $this->forceFill(['approved_at' => now()])->save();
+
+        return $this;
+    }
+
+    /**
      * Determine whether the doctor has administrator privileges.
      */
     public function isAdmin(): bool
@@ -118,7 +149,10 @@ class Doctor extends Authenticatable
      */
     public function makeAdmin(): self
     {
-        $this->forceFill(['is_admin' => true])->save();
+        $this->forceFill([
+            'is_admin' => true,
+            'approved_at' => $this->approved_at ?? now(),
+        ])->save();
 
         return $this;
     }

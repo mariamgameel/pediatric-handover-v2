@@ -53,11 +53,14 @@ SESSION_DRIVER=array
 # Comma-separated Google Client IDs for Web / Android / iOS
 GOOGLE_CLIENT_IDS=your_client_id_web,your_client_id_android,your_client_id_ios
 
-# API Documentation toggle (default: true)
-API_DOCS_ENABLED=true
+# API Documentation toggle (default: false; keep false in production/staging)
+API_DOCS_ENABLED=false
 
-# Sanctum token expiration in minutes (default: 43200 = 30 days)
-SANCTUM_EXPIRATION=43200
+# Sanctum token expiration in minutes (default: 1440 = 24 hours)
+SANCTUM_EXPIRATION=1440
+
+# Comma-separated allowed CORS origins (leave empty for native mobile-only API)
+CORS_ALLOWED_ORIGINS=
 ```
 
 ### 3. Database Migration & Seeding

@@ -310,6 +310,7 @@ class AdminDoctorApiTest extends TestCase
             'status',
             'has_password',
             'has_google',
+            'approved_at',
             'last_login_at',
             'created_at',
             'updated_at',

@@ -53,9 +53,10 @@ class ListClinicalUpdatesRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            if ($this->filled('since')) {
+            $since = $this->query('since');
+            if (is_string($since) && trim($since) !== '') {
                 try {
-                    Carbon::parse((string) $this->query('since'));
+                    Carbon::parse($since);
                 } catch (Throwable) {
                     $validator->errors()->add(
                         'since',

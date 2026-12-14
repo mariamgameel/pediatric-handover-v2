@@ -51,6 +51,10 @@ class ClinicalUpdate extends Model
 
     protected static function booted(): void
     {
+        static::updating(function (self $update): void {
+            throw new LogicException('Clinical updates are immutable and cannot be modified.');
+        });
+
         static::deleting(function (self $update): void {
             throw new LogicException('Clinical updates are retained permanently and cannot be deleted.');
         });

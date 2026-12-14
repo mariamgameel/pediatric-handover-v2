@@ -26,6 +26,14 @@ class EnsureDoctorIsActive
             return ApiResponse::error('Your doctor account is inactive.', 'unauthenticated', 401);
         }
 
+        if ($user !== null && ! $user->isApproved()) {
+            if (method_exists($user, 'currentAccessToken') && $user->currentAccessToken() !== null) {
+                $user->currentAccessToken()->delete();
+            }
+
+            return ApiResponse::error('Your doctor account is pending administrator approval.', 'account_pending_approval', 403);
+        }
+
         return $next($request);
     }
 }
