@@ -10,8 +10,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Auth\ApiGoogleAuthRequest;
 use App\Http\Requests\Api\Auth\ApiLoginRequest;
 use App\Http\Requests\Api\Auth\ApiRegisterRequest;
+use App\Http\Requests\Api\Auth\ForgotPasswordRequest;
+use App\Http\Requests\Api\Auth\ResetPasswordRequest;
 use App\Http\Resources\DoctorResource;
 use App\Models\Doctor;
+use App\Services\PasswordResetService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -308,5 +311,77 @@ class AuthController extends Controller
         ]);
 
         return ApiResponse::success(null, 'Logged out from all devices.');
+    }
+
+    /**
+     * Request a 6-digit password reset code via email.
+     *
+     * Always returns the same generic response regardless of whether an eligible account exists.
+     *
+     * @response 200 {
+     *   "success": true,
+     *   "message": "If an eligible account exists for this email, a 6-digit password reset code has been sent.",
+     *   "data": null
+     * }
+     * @response 422 {
+     *   "success": false,
+     *   "message": "Validation failed.",
+     *   "error": { "code": "validation_failed" }
+     * }
+     * @response 429 {
+     *   "success": false,
+     *   "message": "Too many requests.",
+     *   "error": { "code": "too_many_requests" }
+     * }
+     */
+    public function forgotPassword(ForgotPasswordRequest $request, PasswordResetService $passwordResetService): JsonResponse
+    {
+        $passwordResetService->requestResetCode(
+            (string) $request->validated('email'),
+            $request->ip()
+        );
+
+        return ApiResponse::success(
+            null,
+            'If an eligible account exists for this email, a 6-digit password reset code has been sent.'
+        );
+    }
+
+    /**
+     * Reset a doctor's password using a 6-digit emailed code.
+     *
+     * Revokes all active access tokens and preserves account approval state.
+     *
+     * @response 200 {
+     *   "success": true,
+     *   "message": "Password has been reset successfully. Please log in with your new password.",
+     *   "data": null
+     * }
+     * @response 422 {
+     *   "success": false,
+     *   "message": "Validation failed.",
+     *   "error": { "code": "validation_failed" }
+     * }
+     * @response 429 {
+     *   "success": false,
+     *   "message": "Too many requests.",
+     *   "error": { "code": "too_many_requests" }
+     * }
+     */
+    public function resetPassword(ResetPasswordRequest $request, PasswordResetService $passwordResetService): JsonResponse
+    {
+        $validated = $request->validated();
+
+        $passwordResetService->resetPassword(
+            (string) $validated['email'],
+            (string) $validated['code'],
+            (string) $validated['password'],
+            $request->ip()
+        );
+
+        return ApiResponse::success(
+            null,
+            'Password has been reset successfully. Please log in with your new password.'
+        );
     }
 }

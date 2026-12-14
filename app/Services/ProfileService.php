@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Exceptions\EmailChangeNotAllowedException;
+use App\Exceptions\PasswordChangeNotAllowedException;
 use App\Models\Doctor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -109,6 +110,33 @@ class ProfileService
         });
 
         return $doctor;
+    }
+
+    /**
+     * Change the authenticated doctor's password and revoke all other tokens.
+     */
+    public function changePassword(Doctor $doctor, ?string $currentPassword, string $newPassword): void
+    {
+        if (empty($doctor->password)) {
+            throw new PasswordChangeNotAllowedException();
+        }
+
+        if ($currentPassword === null || ! Hash::check($currentPassword, $doctor->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['The provided current password does not match our records.'],
+            ]);
+        }
+
+        if (Hash::check($newPassword, $doctor->password)) {
+            throw ValidationException::withMessages([
+                'password' => ['The new password must be different from your current password.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($doctor, $newPassword): void {
+            $doctor->update(['password' => $newPassword]);
+            $this->revokeOtherTokens($doctor);
+        });
     }
 
     /**

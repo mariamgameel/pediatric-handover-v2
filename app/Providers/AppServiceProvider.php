@@ -87,9 +87,50 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(10)->by((string) $request->ip());
         });
 
+        RateLimiter::for('api-forgot-password', function (Request $request): array {
+            $rawEmail = $request->input('email');
+            $email = is_string($rawEmail) ? strtolower(trim($rawEmail)) : '';
+            $ip = (string) $request->ip();
+
+            $limits = [
+                Limit::perMinute(3)->by('fp:' . $ip . '|' . $email),
+                Limit::perMinute(10)->by('fp-ip:' . $ip),
+            ];
+
+            if ($email !== '') {
+                $limits[] = Limit::perMinute(3)->by('fp-email:' . $email);
+            }
+
+            return $limits;
+        });
+
+        RateLimiter::for('api-reset-password', function (Request $request): array {
+            $rawEmail = $request->input('email');
+            $email = is_string($rawEmail) ? strtolower(trim($rawEmail)) : '';
+            $ip = (string) $request->ip();
+
+            $limits = [
+                Limit::perMinute(5)->by('rp:' . $ip . '|' . $email),
+                Limit::perMinute(15)->by('rp-ip:' . $ip),
+            ];
+
+            if ($email !== '') {
+                $limits[] = Limit::perMinute(5)->by('rp-email:' . $email);
+            }
+
+            return $limits;
+        });
+
         RateLimiter::for('api-profile', function (Request $request) {
             $doctorId = (string) ($request->user()?->doctor_id ?: $request->ip());
+
             return Limit::perMinute(10)->by($doctorId);
+        });
+
+        RateLimiter::for('api-password-change', function (Request $request) {
+            $doctorId = (string) ($request->user()?->doctor_id ?: $request->ip());
+
+            return Limit::perMinute(5)->by($doctorId);
         });
 
         RateLimiter::for('api-patients-read', function (Request $request) {

@@ -55,7 +55,11 @@ GOOGLE_CLIENT_IDS=your_client_id_web,your_client_id_android,your_client_id_ios
 
 # API Documentation toggle (default: false; keep false in production/staging)
 API_DOCS_ENABLED=false
+```
 
+> **Production Note:** Production deployments must use `APP_ENV=production`, `APP_DEBUG=false`, and `API_DOCS_ENABLED=false`. Scramble's `RestrictedDocsAccess` middleware always allows `/docs/api` when `APP_ENV=local`, so `APP_ENV=production` is required to enforce the gate.
+
+```env
 # Sanctum token expiration in minutes (default: 1440 = 24 hours)
 SANCTUM_EXPIRATION=1440
 

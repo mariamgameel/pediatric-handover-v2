@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Contracts\GoogleIdTokenVerifier;
 use App\Exceptions\GoogleServiceUnavailableException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Profile\ChangePasswordRequest;
 use App\Http\Requests\Api\Profile\LinkGoogleRequest;
 use App\Http\Requests\Api\Profile\UpdateProfileRequest;
 use App\Http\Resources\DoctorResource;
@@ -156,5 +157,56 @@ class ProfileController extends Controller
         return ApiResponse::success([
             'doctor' => new DoctorResource($updatedDoctor),
         ], 'Google account linked successfully.');
+    }
+
+    /**
+     * Change the authenticated doctor's password.
+     *
+     * Requires the current password and rejects reusing it. Keeps the current access token and revokes all other tokens.
+     *
+     * @response 200 {
+     *   "success": true,
+     *   "message": "Password changed successfully.",
+     *   "data": null
+     * }
+     * @response 401 {
+     *   "success": false,
+     *   "message": "Unauthenticated.",
+     *   "error": { "code": "unauthenticated" }
+     * }
+     * @response 403 {
+     *   "success": false,
+     *   "message": "Password cannot be changed for accounts that sign in only with Google.",
+     *   "error": { "code": "password_change_not_allowed" }
+     * }
+     * @response 422 {
+     *   "success": false,
+     *   "message": "Validation failed.",
+     *   "error": { "code": "validation_failed" }
+     * }
+     * @response 429 {
+     *   "success": false,
+     *   "message": "Too many requests.",
+     *   "error": { "code": "too_many_requests" }
+     * }
+     */
+    public function changePassword(ChangePasswordRequest $request, ProfileService $profileService): JsonResponse
+    {
+        /** @var Doctor $doctor */
+        $doctor = $request->user();
+        $validated = $request->validated();
+
+        $profileService->changePassword(
+            $doctor,
+            isset($validated['current_password']) ? (string) $validated['current_password'] : null,
+            (string) $validated['password']
+        );
+
+        Log::channel('audit')->info('profile.password.changed', [
+            'doctor_id' => $doctor->doctor_id,
+            'ip' => $request->ip(),
+        ]);
+
+        return ApiResponse::success(null, 'Password changed successfully.');
     }
 }

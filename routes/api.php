@@ -29,6 +29,14 @@ Route::prefix('v1')->group(function (): void {
         Route::post('google', [AuthController::class, 'google'])
             ->middleware('throttle:api-google')
             ->name('api.v1.auth.google');
+
+        Route::post('forgot-password', [AuthController::class, 'forgotPassword'])
+            ->middleware('throttle:api-forgot-password')
+            ->name('api.v1.auth.forgot-password');
+
+        Route::post('reset-password', [AuthController::class, 'resetPassword'])
+            ->middleware('throttle:api-reset-password')
+            ->name('api.v1.auth.reset-password');
     });
 
     // Protected routes
@@ -46,6 +54,10 @@ Route::prefix('v1')->group(function (): void {
         Route::post('profile/link-google', [ProfileController::class, 'linkGoogle'])
             ->middleware('throttle:api-profile')
             ->name('api.v1.profile.link-google');
+
+        Route::put('profile/password', [ProfileController::class, 'changePassword'])
+            ->middleware('throttle:api-password-change')
+            ->name('api.v1.profile.password.update');
 
         $patientIdPattern = trim(trim((string) config('hospital.patient_id_pattern', '/^[A-Za-z0-9\-_]+$/'), '/'), '^$');
         $doctorIdPattern = trim(trim((string) config('hospital.doctor_id_pattern', config('hospital.patient_id_pattern', '/^[A-Za-z0-9\-_]+$/')), '/'), '^$');

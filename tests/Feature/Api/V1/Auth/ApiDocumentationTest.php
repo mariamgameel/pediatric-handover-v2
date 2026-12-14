@@ -55,11 +55,14 @@ class ApiDocumentationTest extends TestCase
         $this->assertArrayHasKey('/auth/register', $data['paths']);
         $this->assertArrayHasKey('/auth/login', $data['paths']);
         $this->assertArrayHasKey('/auth/google', $data['paths']);
+        $this->assertArrayHasKey('/auth/forgot-password', $data['paths']);
+        $this->assertArrayHasKey('/auth/reset-password', $data['paths']);
         $this->assertArrayHasKey('/auth/logout', $data['paths']);
         $this->assertArrayHasKey('/auth/logout-all', $data['paths']);
         $this->assertArrayHasKey('/auth/me', $data['paths']);
         $this->assertArrayHasKey('/profile', $data['paths']);
         $this->assertArrayHasKey('/profile/link-google', $data['paths']);
+        $this->assertArrayHasKey('/profile/password', $data['paths']);
         $this->assertArrayHasKey('/patients', $data['paths']);
         $this->assertArrayHasKey('/patients/{patient_id}', $data['paths']);
         $this->assertArrayHasKey('/patients/{patient_id}/updates', $data['paths']);

@@ -61,6 +61,14 @@ return Application::configure(basePath: dirname(__DIR__))
                 );
             }
 
+            if ($e instanceof \App\Exceptions\PasswordChangeNotAllowedException) {
+                return ApiResponse::error(
+                    $e->getMessage(),
+                    'password_change_not_allowed',
+                    403
+                );
+            }
+
             if ($e instanceof \App\Exceptions\CannotDeletePatientWithUpdatesException) {
                 return ApiResponse::error(
                     $e->getMessage() ?: 'Cannot delete patient because clinical updates exist.',
