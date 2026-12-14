@@ -31,7 +31,7 @@ class ListClinicalUpdatesRequest extends FormRequest
     public function rules(): array
     {
         $doctorIdMaxLength = (int) config('hospital.doctor_id_max_length', 64);
-        $doctorIdPattern = (string) config('hospital.doctor_id_pattern', config('hospital.patient_id_pattern', '/^[A-Za-z0-9\-_]+$/'));
+        $doctorIdPattern = (string) config('hospital.doctor_id_pattern', '/^[A-Za-z0-9\-_]+$/');
 
         return [
             'per_page' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:50'],

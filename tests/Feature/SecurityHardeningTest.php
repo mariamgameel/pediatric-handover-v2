@@ -389,4 +389,104 @@ class SecurityHardeningTest extends TestCase
 
         $this->assertNull(Cache::get('google_openid_jwks'));
     }
+
+    public function test_doctor_and_patient_id_patterns_are_decoupled_and_work_independently(): void
+    {
+        $admin = Doctor::factory()->admin()->create(['doctor_id' => 'DOC-PAT-ADMIN']);
+        $adminToken = $admin->createToken('admin-device', ['doctor', 'admin'])->plainTextToken;
+
+        // 1. Verify config/hospital.php default for doctor_id_pattern ignores HOSPITAL_PATIENT_ID_PATTERN
+        $previousPatientEnv = $_ENV['HOSPITAL_PATIENT_ID_PATTERN'] ?? null;
+        $previousDoctorEnv = $_ENV['HOSPITAL_DOCTOR_ID_PATTERN'] ?? null;
+        putenv('HOSPITAL_PATIENT_ID_PATTERN=/^PAT-\d{5}$/');
+        $_ENV['HOSPITAL_PATIENT_ID_PATTERN'] = '/^PAT-\d{5}$/';
+        putenv('HOSPITAL_DOCTOR_ID_PATTERN');
+        unset($_ENV['HOSPITAL_DOCTOR_ID_PATTERN']);
+
+        try {
+            /** @var array<string, mixed> $hospitalConfig */
+            $hospitalConfig = require config_path('hospital.php');
+            $this->assertSame('/^PAT-\d{5}$/', $hospitalConfig['patient_id_pattern']);
+            $this->assertSame('/^[A-Za-z0-9\-_]+$/', $hospitalConfig['doctor_id_pattern']);
+        } finally {
+            if ($previousPatientEnv === null) {
+                putenv('HOSPITAL_PATIENT_ID_PATTERN');
+                unset($_ENV['HOSPITAL_PATIENT_ID_PATTERN']);
+            } else {
+                putenv('HOSPITAL_PATIENT_ID_PATTERN=' . $previousPatientEnv);
+                $_ENV['HOSPITAL_PATIENT_ID_PATTERN'] = $previousPatientEnv;
+            }
+
+            if ($previousDoctorEnv !== null) {
+                putenv('HOSPITAL_DOCTOR_ID_PATTERN=' . $previousDoctorEnv);
+                $_ENV['HOSPITAL_DOCTOR_ID_PATTERN'] = $previousDoctorEnv;
+            }
+        }
+
+        // 2. Restricting patient_id_pattern does not affect doctor registration
+        config([
+            'hospital.patient_id_pattern' => '/^PAT-\d{5}$/',
+            'hospital.doctor_id_pattern' => '/^[A-Za-z0-9\-_]+$/',
+        ]);
+
+        $this->withHeader('Authorization', 'Bearer ' . $adminToken)
+            ->postJson('/api/v1/admin/patients', [
+                'patient_id' => 'INVALID-PAT',
+                'full_name' => 'Baby Invalid',
+                'date_of_birth' => '2024-01-15',
+                'gender' => 'male',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('patient_id');
+
+        $this->withHeader('Authorization', 'Bearer ' . $adminToken)
+            ->postJson('/api/v1/admin/patients', [
+                'patient_id' => 'PAT-12345',
+                'full_name' => 'Baby Valid',
+                'date_of_birth' => '2024-01-15',
+                'gender' => 'male',
+            ])
+            ->assertStatus(201);
+
+        $this->postJson('/api/v1/auth/register', [
+            'doctor_id' => 'CUSTOM-DOC-ALPHA',
+            'full_name' => 'Dr. Independent',
+            'email' => 'independent.doc@hospital.local',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+        ])->assertStatus(202);
+
+        // 3. Restricting doctor_id_pattern works independently without restricting patient creation
+        config([
+            'hospital.patient_id_pattern' => '/^[A-Za-z0-9\-_]+$/',
+            'hospital.doctor_id_pattern' => '/^DOC-\d{4}$/',
+        ]);
+
+        $this->postJson('/api/v1/auth/register', [
+            'doctor_id' => 'WRONG-DOC-ID',
+            'full_name' => 'Dr. Wrong Pattern',
+            'email' => 'wrong.pattern@hospital.local',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('doctor_id');
+
+        $this->postJson('/api/v1/auth/register', [
+            'doctor_id' => 'DOC-4321',
+            'full_name' => 'Dr. Matching Pattern',
+            'email' => 'matching.pattern@hospital.local',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+        ])->assertStatus(202);
+
+        $this->withHeader('Authorization', 'Bearer ' . $adminToken)
+            ->postJson('/api/v1/admin/patients', [
+                'patient_id' => 'ANY-PATIENT-ABC',
+                'full_name' => 'Baby Unconstrained',
+                'date_of_birth' => '2024-02-20',
+                'gender' => 'female',
+            ])
+            ->assertStatus(201);
+    }
 }

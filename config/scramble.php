@@ -82,7 +82,7 @@ return [
             'view' => 'scramble::swagger',
             'deepLinking' => true,
             'displayRequestDuration' => true,
-            'persistAuthorization' => true,
+            'persistAuthorization' => filter_var(env('API_DOCS_PERSIST_AUTH', false), FILTER_VALIDATE_BOOLEAN),
             'tryItOutEnabled' => false,
             'filter' => true,
             'docExpansion' => 'list',

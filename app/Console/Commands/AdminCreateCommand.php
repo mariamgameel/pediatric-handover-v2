@@ -35,7 +35,7 @@ class AdminCreateCommand extends Command
         $password = (string) $this->secret('Password');
         $passwordConfirmation = (string) $this->secret('Confirm Password');
 
-        $doctorIdPattern = (string) config('hospital.doctor_id_pattern', config('hospital.patient_id_pattern', '/^[A-Za-z0-9\-_]+$/'));
+        $doctorIdPattern = (string) config('hospital.doctor_id_pattern', '/^[A-Za-z0-9\-_]+$/');
 
         $validator = Validator::make([
             'doctor_id' => $doctorId,

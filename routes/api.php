@@ -60,7 +60,7 @@ Route::prefix('v1')->group(function (): void {
             ->name('api.v1.profile.password.update');
 
         $patientIdPattern = trim(trim((string) config('hospital.patient_id_pattern', '/^[A-Za-z0-9\-_]+$/'), '/'), '^$');
-        $doctorIdPattern = trim(trim((string) config('hospital.doctor_id_pattern', config('hospital.patient_id_pattern', '/^[A-Za-z0-9\-_]+$/')), '/'), '^$');
+        $doctorIdPattern = trim(trim((string) config('hospital.doctor_id_pattern', '/^[A-Za-z0-9\-_]+$/'), '/'), '^$');
 
         // Patients read routes
         Route::middleware('throttle:api-patients-read')->group(function () use ($patientIdPattern): void {

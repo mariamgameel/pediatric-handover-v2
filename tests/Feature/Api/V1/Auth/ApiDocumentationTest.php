@@ -113,4 +113,14 @@ class ApiDocumentationTest extends TestCase
                 'error' => ['code' => 'not_found'],
             ]);
     }
+
+    public function test_swagger_ui_disables_persist_authorization_by_default(): void
+    {
+        $this->assertFalse(config('scramble.renderers.swagger.persistAuthorization'));
+
+        $response = $this->get('/docs/api');
+
+        $response->assertStatus(200);
+        $response->assertSee('"persistAuthorization":false', false);
+    }
 }

@@ -231,7 +231,7 @@ class AuthController extends Controller
 
         $doctorId = trim($doctorId);
         $doctorIdLength = (int) config('hospital.doctor_id_max_length', 64);
-        $doctorIdPattern = (string) config('hospital.doctor_id_pattern', config('hospital.patient_id_pattern', '/^[A-Za-z0-9\-_]+$/'));
+        $doctorIdPattern = (string) config('hospital.doctor_id_pattern', '/^[A-Za-z0-9\-_]+$/');
 
         $validator = Validator::make(['doctor_id' => $doctorId], [
             'doctor_id' => [

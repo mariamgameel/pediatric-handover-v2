@@ -55,7 +55,7 @@
             dom_id: '#swagger-ui',
             deepLinking: rendererConfig.deepLinking ?? true,
             displayRequestDuration: rendererConfig.displayRequestDuration ?? true,
-            persistAuthorization: rendererConfig.persistAuthorization ?? true,
+            persistAuthorization: rendererConfig.persistAuthorization ?? false,
             tryItOutEnabled: rendererConfig.tryItOutEnabled ?? false,
             filter: rendererConfig.filter ?? true,
             docExpansion: rendererConfig.docExpansion ?? 'list',
