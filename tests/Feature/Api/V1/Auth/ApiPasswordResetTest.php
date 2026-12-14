@@ -4,12 +4,19 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Api\V1\Auth;
 
+use App\Jobs\SendPasswordResetCodeJob;
 use App\Mail\PasswordResetCodeMail;
 use App\Models\Doctor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\PendingMail;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Mockery;
+use Psr\Log\LoggerInterface;
+use RuntimeException;
 use Tests\TestCase;
 
 class ApiPasswordResetTest extends TestCase
@@ -484,5 +491,123 @@ class ApiPasswordResetTest extends TestCase
         ])
             ->assertStatus(429)
             ->assertJson(['error' => ['code' => 'too_many_requests']]);
+    }
+
+    public function test_forgot_password_defers_mail_sending_until_after_http_response(): void
+    {
+        Bus::fake();
+        Mail::fake();
+
+        $eligibleDoctor = Doctor::factory()->create([
+            'email' => 'deferred.doc@hospital.local',
+            'password' => 'OldPassword1!',
+        ]);
+        $googleOnlyDoctor = Doctor::factory()->googleOnly()->create([
+            'email' => 'deferred.google@hospital.local',
+        ]);
+        $deactivatedDoctor = Doctor::factory()->create([
+            'email' => 'deferred.deact@hospital.local',
+            'password' => 'OldPassword1!',
+        ]);
+        $deactivatedDoctor->delete();
+
+        // Eligible doctor dispatches after response and does not send mail during the request
+        $this->postJson('/api/v1/auth/forgot-password', [
+            'email' => $eligibleDoctor->email,
+        ])
+            ->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'message' => self::GENERIC_FORGOT_MESSAGE,
+                'data' => null,
+            ]);
+
+        Mail::assertNothingSent();
+        Bus::assertDispatchedAfterResponse(SendPasswordResetCodeJob::class, function (SendPasswordResetCodeJob $job) use ($eligibleDoctor): bool {
+            return $job->doctorId === $eligibleDoctor->doctor_id
+                && $job->email === $eligibleDoctor->email
+                && preg_match('/^\d{6}$/', $job->code) === 1
+                && $job->expiresInMinutes === 15;
+        });
+
+        // Ineligible accounts do not dispatch any after-response mail job
+        foreach (['unknown.deferred@hospital.local', $googleOnlyDoctor->email, $deactivatedDoctor->email] as $email) {
+            $this->postJson('/api/v1/auth/forgot-password', ['email' => $email])
+                ->assertStatus(200)
+                ->assertJson([
+                    'success' => true,
+                    'message' => self::GENERIC_FORGOT_MESSAGE,
+                    'data' => null,
+                ]);
+        }
+
+        Bus::assertDispatchedAfterResponseTimes(SendPasswordResetCodeJob::class, 1);
+        Mail::assertNothingSent();
+    }
+
+    public function test_failing_mailer_does_not_change_response_and_logs_without_code(): void
+    {
+        $doctor = Doctor::factory()->create([
+            'email' => 'mail.failure@hospital.local',
+            'password' => 'OldPassword1!',
+        ]);
+
+        $capturedCode = null;
+        $pendingMail = Mockery::mock(PendingMail::class);
+        $pendingMail->shouldReceive('send')
+            ->once()
+            ->with(Mockery::on(function (PasswordResetCodeMail $mail) use (&$capturedCode): bool {
+                $capturedCode = $mail->code;
+
+                return true;
+            }))
+            ->andReturnUsing(function (PasswordResetCodeMail $mail): never {
+                throw new RuntimeException('SMTP transport failed while delivering code ' . $mail->code);
+            });
+
+        Mail::shouldReceive('to')
+            ->once()
+            ->with($doctor->email)
+            ->andReturn($pendingMail);
+
+        $auditLogger = Mockery::mock(LoggerInterface::class);
+        $auditLogger->shouldReceive('info')
+            ->once()
+            ->with('auth.password_reset.requested', Mockery::type('array'));
+        $auditLogger->shouldReceive('error')
+            ->once()
+            ->with('auth.password_reset.mail_failed', Mockery::on(function (array $context) use ($doctor, &$capturedCode): bool {
+                $serialized = (string) json_encode($context);
+
+                return ($context['doctor_id'] ?? null) === $doctor->doctor_id
+                    && ($context['exception'] ?? null) === RuntimeException::class
+                    && ($capturedCode === null || ! str_contains($serialized, $capturedCode));
+            }));
+
+        Log::shouldReceive('channel')
+            ->with('audit')
+            ->andReturn($auditLogger);
+
+        Log::shouldReceive('error')
+            ->once()
+            ->with('Failed to send password reset code email.', Mockery::on(function (array $context) use ($doctor, &$capturedCode): bool {
+                $serialized = (string) json_encode($context);
+
+                return ($context['doctor_id'] ?? null) === $doctor->doctor_id
+                    && ($context['exception'] ?? null) === RuntimeException::class
+                    && str_contains((string) ($context['error'] ?? ''), '[REDACTED]')
+                    && ($capturedCode === null || ! str_contains($serialized, $capturedCode));
+            }));
+
+        $response = $this->postJson('/api/v1/auth/forgot-password', [
+            'email' => $doctor->email,
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJson([
+            'success' => true,
+            'message' => self::GENERIC_FORGOT_MESSAGE,
+            'data' => null,
+        ]);
     }
 }

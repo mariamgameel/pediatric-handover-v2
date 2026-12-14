@@ -65,6 +65,16 @@ SANCTUM_EXPIRATION=1440
 
 # Comma-separated allowed CORS origins (leave empty for native mobile-only API)
 CORS_ALLOWED_ORIGINS=
+
+# Email configuration (development uses log; for production SMTP use smtp on port 587 or smtps on port 465)
+MAIL_MAILER=log
+MAIL_SCHEME=smtp
+MAIL_HOST=127.0.0.1
+MAIL_PORT=587
+MAIL_USERNAME=null
+MAIL_PASSWORD=null
+MAIL_FROM_ADDRESS="no-reply@hospital.local"
+MAIL_FROM_NAME="${APP_NAME}"
 ```
 
 ### 3. Database Migration & Seeding

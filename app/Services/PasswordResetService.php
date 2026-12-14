@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Mail\PasswordResetCodeMail;
+use App\Jobs\SendPasswordResetCodeJob;
 use App\Models\Doctor;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 class PasswordResetService
@@ -67,11 +66,13 @@ class PasswordResetService
             ]);
         });
 
-        Mail::to($doctor->email)->send(new PasswordResetCodeMail(
+        SendPasswordResetCodeJob::dispatchAfterResponse(
+            doctorId: $doctor->doctor_id,
+            email: $doctor->email,
+            doctorName: $doctor->full_name,
             code: $code,
             expiresInMinutes: self::CODE_TTL_MINUTES,
-            doctorName: $doctor->full_name,
-        ));
+        );
 
         Log::channel('audit')->info('auth.password_reset.requested', [
             'doctor_id' => $doctor->doctor_id,
