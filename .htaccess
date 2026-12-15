@@ -1,0 +1,36 @@
+# Root-level fallback .htaccess for shared hosting when DocumentRoot cannot be pointed at public/.
+# PREFERRED setup: point api.<domain>'s DocumentRoot directly to /path/to/api/public.
+# If that is not possible in hPanel, this file blocks sensitive paths and routes traffic into public/.
+
+Options -Indexes
+
+<IfModule mod_setenvif.c>
+    SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Force HTTPS (never redirect CORS preflight OPTIONS)
+    RewriteCond %{REQUEST_METHOD} !OPTIONS
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    # Forward Authorization header to PHP before internal rewrite into public/
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Block all hidden dotfiles & dot-directories (.env, .env.*, .git, .claude, .mcp.json, etc.)
+    RewriteRule (^|/)\. - [F,L]
+
+    # Block direct access to internal Laravel directories
+    RewriteRule ^(app|bootstrap|config|database|deploy|frontend|node_modules|resources|routes|scripts|storage|tests|vendor)(/|$) - [F,L,NC]
+
+    # Block direct access to root project files
+    RewriteRule ^(artisan|boost\.json|composer\.(json|lock)|phpunit\.xml|pint\.json|AGENTS\.md|CLAUDE\.md|DEPLOY\.md|README\.md)$ - [F,L,NC]
+
+    # Route all remaining requests into public/
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>

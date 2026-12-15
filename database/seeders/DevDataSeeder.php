@@ -16,8 +16,9 @@ class DevDataSeeder extends Seeder
      */
     public function run(): void
     {
-        if (app()->isProduction()) {
-            $this->command?->warn('DevDataSeeder is restricted to non-production environments.');
+        if (! app()->environment(['local', 'testing'])) {
+            $this->command?->warn('DevDataSeeder is restricted to local and testing environments.');
+
             return;
         }
 

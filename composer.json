@@ -50,6 +50,10 @@
             "@php artisan config:clear --ansi @no_additional_args",
             "@php artisan test"
         ],
+        "package:deploy": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php scripts/package-deploy.php"
+        ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
             "@php artisan package:discover --ansi"

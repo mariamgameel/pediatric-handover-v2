@@ -13,15 +13,20 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call([
-            AdminSeeder::class,
-            PatientSeeder::class,
-        ]);
-
-        if (!app()->isProduction()) {
+        if (app()->environment(['local', 'testing'])) {
             $this->call([
+                AdminSeeder::class,
+                PatientSeeder::class,
                 DevDataSeeder::class,
             ]);
+
+            return;
         }
+
+        // In production/staging, never seed dev/sample data or default admins.
+        // Create the first admin interactively with `php artisan admin:create`.
+        $this->call([
+            PatientSeeder::class,
+        ]);
     }
 }

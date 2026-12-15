@@ -1,0 +1,43 @@
+# Pediatric Handover System — Frontend (Apache / LiteSpeed on Hostinger)
+# Replace API_ORIGIN in Content-Security-Policy with your real API subdomain before uploading.
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Force HTTPS (supports Apache and LiteSpeed / proxy X-Forwarded-Proto)
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    # SPA fallback: serve existing files/directories directly; route everything else to index.html
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    # Security headers
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "no-referrer"
+    Header always set X-Frame-Options "DENY"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+    # Strict Content-Security-Policy (without Google Sign-In)
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://API_ORIGIN; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+
+    # OPTIONAL: If VITE_GOOGLE_CLIENT_ID is enabled, replace the CSP header above with this block:
+    # Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https://*.googleusercontent.com; font-src 'self'; connect-src 'self' https://API_ORIGIN https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+
+    # Never cache index.html so new deployments load immediately
+    <FilesMatch "^index\.html$">
+        Header always set Cache-Control "no-cache, no-store, must-revalidate"
+        Header always set Pragma "no-cache"
+        Header always set Expires "0"
+    </FilesMatch>
+
+    # Long-lived immutable caching for Vite-hashed static assets under /assets/
+    <If "%{REQUEST_URI} =~ m#^/assets/#">
+        Header always set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+</IfModule>

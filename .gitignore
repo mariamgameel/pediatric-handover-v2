@@ -13,6 +13,7 @@
 /.vscode
 /.zed
 /auth.json
+/deploy
 /node_modules
 /storage/*.key
 /storage/pail

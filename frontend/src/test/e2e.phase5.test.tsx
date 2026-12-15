@@ -140,7 +140,10 @@ describe('Phase 5 — End-to-End Journey, Idle Lock, Error Boundary & 404', () =
     const { queryClient } = renderApp(undefined, { initialEntries: ['/login'] });
 
     // 1. Login -> lands on Recent activity, then navigate to Patients
-    await user.type(screen.getByLabelText(/hospital email/i), 'layla@hospital.org');
+    await user.type(
+      await screen.findByLabelText(/hospital email/i),
+      'layla@hospital.org',
+    );
     await user.type(screen.getByLabelText(/^password/i), 'StrongPass123');
     await user.click(screen.getByRole('button', { name: en.auth.login.submit }));
 
@@ -158,14 +161,12 @@ describe('Phase 5 — End-to-End Journey, Idle Lock, Error Boundary & 404', () =
 
     // 2. Open patient detail
     await user.click(screen.getByText('Baby Adam Kareem'));
-    await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: 'Baby Adam Kareem' }),
-      ).toBeInTheDocument();
-    });
+    const composer = await screen.findByLabelText(en.updates.contentLabel);
+    expect(
+      screen.getByRole('heading', { name: 'Baby Adam Kareem' }),
+    ).toBeInTheDocument();
 
     // 3. Add a clinical update
-    const composer = screen.getByLabelText(en.updates.contentLabel);
     await user.type(composer, 'Feeding well, bilirubin 8.5 mg/dL.');
     await user.click(
       screen.getByRole('button', { name: en.updates.submitUpdate }),
@@ -287,11 +288,11 @@ describe('Phase 5 — End-to-End Journey, Idle Lock, Error Boundary & 404', () =
     consoleErrorSpy.mockRestore();
   });
 
-  it('renders the global 404 page for unknown routes', () => {
+  it('renders the global 404 page for unknown routes', async () => {
     renderApp(undefined, { initialEntries: ['/does-not-exist'] });
 
     expect(
-      screen.getByRole('heading', { name: en.app.notFoundTitle }),
+      await screen.findByRole('heading', { name: en.app.notFoundTitle }),
     ).toBeInTheDocument();
   });
 });

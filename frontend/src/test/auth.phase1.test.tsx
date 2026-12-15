@@ -63,10 +63,11 @@ describe('Phase 1 — Auth, Session & Route Guards', () => {
     const user = userEvent.setup();
     renderApp(undefined, { initialEntries: ['/login'] });
 
+    const emailInput = await screen.findByLabelText(/hospital email/i);
     // Google button must be hidden when VITE_GOOGLE_CLIENT_ID is empty
     expect(screen.queryByText(en.auth.login.orDivider)).not.toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/hospital email/i), 'salma@hospital.org');
+    await user.type(emailInput, 'salma@hospital.org');
     await user.type(screen.getByLabelText(/^password/i), 'SecretPass123');
     await user.click(screen.getByRole('button', { name: en.auth.login.submit }));
 
@@ -97,7 +98,10 @@ describe('Phase 1 — Auth, Session & Route Guards', () => {
     const user = userEvent.setup();
     renderApp(undefined, { initialEntries: ['/login'] });
 
-    await user.type(screen.getByLabelText(/hospital email/i), 'pending@hospital.org');
+    await user.type(
+      await screen.findByLabelText(/hospital email/i),
+      'pending@hospital.org',
+    );
     await user.type(screen.getByLabelText(/^password/i), 'SecretPass123');
     await user.click(screen.getByRole('button', { name: en.auth.login.submit }));
 
@@ -129,7 +133,10 @@ describe('Phase 1 — Auth, Session & Route Guards', () => {
     const user = userEvent.setup();
     renderApp(undefined, { initialEntries: ['/login'] });
 
-    await user.type(screen.getByLabelText(/hospital email/i), 'salma@hospital.org');
+    await user.type(
+      await screen.findByLabelText(/hospital email/i),
+      'salma@hospital.org',
+    );
     await user.type(screen.getByLabelText(/^password/i), 'WrongPass123');
     await user.click(screen.getByRole('button', { name: en.auth.login.submit }));
 
@@ -167,7 +174,10 @@ describe('Phase 1 — Auth, Session & Route Guards', () => {
     const user = userEvent.setup();
     renderApp(undefined, { initialEntries: ['/register'] });
 
-    await user.type(screen.getByLabelText(/hospital doctor id/i), 'DOC-2025');
+    await user.type(
+      await screen.findByLabelText(/hospital doctor id/i),
+      'DOC-2025',
+    );
     await user.type(screen.getByLabelText(/full name/i), 'Dr. New Doctor');
     await user.type(screen.getByLabelText(/hospital email/i), 'newdoc@hospital.org');
     await user.type(screen.getByLabelText(/^password/i), 'StrongPass123');
