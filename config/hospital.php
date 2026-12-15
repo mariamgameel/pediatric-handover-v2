@@ -54,4 +54,5 @@ return [
     |
     */
     'api_docs_enabled' => filter_var(env('API_DOCS_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+    'api_docs_public' => filter_var(env('API_DOCS_PUBLIC', false), FILTER_VALIDATE_BOOLEAN),
 ];

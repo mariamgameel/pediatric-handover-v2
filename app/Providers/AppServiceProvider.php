@@ -52,7 +52,7 @@ class AppServiceProvider extends ServiceProvider
                 return false;
             }
 
-            if ($this->app->environment(['local', 'testing'])) {
+            if ($this->app->environment(['local', 'testing']) || (bool) config('hospital.api_docs_public', false)) {
                 return true;
             }
 
