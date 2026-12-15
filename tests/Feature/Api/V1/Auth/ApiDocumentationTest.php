@@ -125,4 +125,85 @@ class ApiDocumentationTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('"persistAuthorization":false', false);
     }
+
+    public function test_openapi_spec_matches_recent_api_changes_and_has_no_broken_schemas(): void
+    {
+        $response = $this->get('/docs/api.json');
+        $response->assertStatus(200);
+
+        $data = $response->json();
+
+        // Reusable component schemas
+        $schemas = $data['components']['schemas'] ?? [];
+        foreach ([
+            'DoctorResource',
+            'AdminDoctorResource',
+            'DoctorDirectoryResource',
+            'PatientResource',
+            'ClinicalUpdateResource',
+            'RecentClinicalUpdateResource',
+            'PageMeta',
+            'CursorMeta',
+            'ErrorEnvelope',
+        ] as $schemaName) {
+            $this->assertArrayHasKey($schemaName, $schemas, "Missing OpenAPI schema: {$schemaName}");
+        }
+
+        // DoctorResource exposes has_password
+        $this->assertArrayHasKey('has_password', $schemas['DoctorResource']['properties']);
+
+        // DoctorDirectoryResource exposes only minimal fields
+        $dirProps = array_keys($schemas['DoctorDirectoryResource']['properties']);
+        sort($dirProps);
+        $this->assertSame(['doctor_id', 'full_name', 'is_deactivated'], $dirProps);
+
+        // No broken integer const=200 responses anywhere, every response has X-Request-Id, and 429 has Retry-After
+        foreach ($data['paths'] as $path => $methods) {
+            foreach ($methods as $method => $operation) {
+                if (! is_array($operation) || ! isset($operation['responses'])) {
+                    continue;
+                }
+
+                $this->assertNotEmpty($operation['tags'] ?? [], "Missing tag on {$method} {$path}");
+
+                foreach ($operation['responses'] as $status => $resp) {
+                    $schema = $resp['content']['application/json']['schema'] ?? [];
+                    $this->assertFalse(
+                        ($schema['type'] ?? null) === 'integer' && ($schema['const'] ?? null) === 200,
+                        "Broken const-200 schema on {$method} {$path} ({$status})"
+                    );
+
+                    $this->assertArrayHasKey(
+                        'X-Request-Id',
+                        $resp['headers'] ?? [],
+                        "Missing X-Request-Id header on {$method} {$path} ({$status})"
+                    );
+
+                    if ((string) $status === '429') {
+                        $this->assertArrayHasKey('Retry-After', $resp['headers'] ?? []);
+                        $this->assertArrayHasKey('X-RateLimit-Limit', $resp['headers'] ?? []);
+                        $this->assertArrayHasKey('X-RateLimit-Remaining', $resp['headers'] ?? []);
+                    }
+                }
+            }
+        }
+
+        // Clinical update creation documents Idempotency-Key header, 201, 200 replay header, 404, and 409
+        $createUpdate = $data['paths']['/patients/{patient_id}/updates']['post'];
+        $headerNames = collect($createUpdate['parameters'] ?? [])
+            ->where('in', 'header')
+            ->pluck('name')
+            ->all();
+        $this->assertContains('Idempotency-Key', $headerNames);
+        $this->assertArrayHasKey('201', $createUpdate['responses']);
+        $this->assertArrayHasKey('200', $createUpdate['responses']);
+        $this->assertArrayHasKey('Idempotent-Replayed', $createUpdate['responses']['200']['headers'] ?? []);
+        $this->assertArrayHasKey('404', $createUpdate['responses']);
+        $this->assertArrayHasKey('409', $createUpdate['responses']);
+
+        // Admin patient creation is 201; deletion documents 409; admin doctor deactivate documents 409
+        $this->assertArrayHasKey('201', $data['paths']['/admin/patients']['post']['responses']);
+        $this->assertArrayHasKey('409', $data['paths']['/admin/patients/{patient_id}']['delete']['responses']);
+        $this->assertArrayHasKey('409', $data['paths']['/admin/doctors/{doctor_id}']['delete']['responses']);
+    }
 }

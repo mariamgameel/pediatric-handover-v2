@@ -12,6 +12,8 @@ use App\Policies\ClinicalUpdatePolicy;
 use App\Policies\DoctorPolicy;
 use App\Policies\PatientPolicy;
 use App\Services\Google\JwtGoogleIdTokenVerifier;
+use App\Support\OpenApiDocumentEnricher;
+use Dedoc\Scramble\Scramble;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -39,6 +41,11 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Patient::class, PatientPolicy::class);
         Gate::policy(Doctor::class, DoctorPolicy::class);
         Gate::policy(ClinicalUpdate::class, ClinicalUpdatePolicy::class);
+
+        Scramble::configure()
+            ->withDocumentTransformers([
+                OpenApiDocumentEnricher::class,
+            ]);
 
         Gate::define('viewApiDocs', function (?Doctor $user = null): bool {
             if (! (bool) config('hospital.api_docs_enabled', false)) {

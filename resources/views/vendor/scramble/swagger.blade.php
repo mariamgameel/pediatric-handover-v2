@@ -25,7 +25,7 @@
             background: #fafafa;
         }
         .swagger-ui .topbar {
-            background-color: #1b2a4a;
+            background-color: #0f4c5c;
         }
         .swagger-ui .topbar .download-url-wrapper {
             display: none;
