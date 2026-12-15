@@ -34,6 +34,11 @@ class ClinicalUpdateResource extends JsonResource
             'update_id' => $this->update_id,
             'patient_id' => $this->patient_id,
             'content' => $this->content,
+            'is_urgent' => (bool) $this->is_urgent,
+            'urgency_reason' => $this->urgency_reason,
+            'observations' => $this->relationLoaded('observations')
+                ? ClinicalObservationResource::collection($this->observations)->resolve()
+                : [],
             'author' => [
                 'doctor_id' => $author?->doctor_id ?? $this->doctor_id,
                 'full_name' => $author?->full_name ?? '',
@@ -53,6 +58,12 @@ class ClinicalUpdateResource extends JsonResource
 
                 return [
                     'update_id' => $correction->update_id,
+                    'content' => $correction->content,
+                    'is_urgent' => (bool) $correction->is_urgent,
+                    'urgency_reason' => $correction->urgency_reason,
+                    'observations' => $correction->relationLoaded('observations')
+                        ? ClinicalObservationResource::collection($correction->observations)->resolve()
+                        : [],
                     'created_at' => $correction->created_at?->toIso8601ZuluString(),
                     'author' => [
                         'doctor_id' => $correctionAuthor?->doctor_id ?? $correction->doctor_id,

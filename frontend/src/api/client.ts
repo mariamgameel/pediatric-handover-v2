@@ -1,4 +1,4 @@
-import { en } from '@/i18n/en';
+import { getCurrentDictionary } from '@/i18n/I18nContext';
 import { env } from '@/lib/env';
 import { getAuthToken } from '@/lib/session';
 import { ApiClientError } from './errors';
@@ -136,7 +136,7 @@ export async function apiRequest<T, M = undefined>(
     throw new ApiClientError({
       status: 0,
       code: 'network_error',
-      message: en.errors.network_error,
+      message: getCurrentDictionary().errors.network_error,
       isNetworkError: true,
     });
   }
@@ -165,7 +165,7 @@ export async function apiRequest<T, M = undefined>(
       : {}) as Partial<ApiErrorEnvelope>;
 
     const code = envelope.error?.code ?? defaultCodeForStatus(response.status);
-    const message = envelope.message ?? en.errors.unknown_error;
+    const message = envelope.message ?? getCurrentDictionary().errors.unknown_error;
     const fieldErrors = envelope.errors ?? envelope.error?.details ?? {};
     const meta = envelope.meta;
 

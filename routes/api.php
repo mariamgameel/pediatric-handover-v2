@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\Admin\AuditLogController as AdminAuditLogController;
 use App\Http\Controllers\Api\V1\Admin\DoctorController as AdminDoctorController;
 use App\Http\Controllers\Api\V1\Admin\PatientController as AdminPatientController;
 use App\Http\Controllers\Api\V1\AuthController;
@@ -70,7 +71,16 @@ Route::prefix('v1')->group(function (): void {
             Route::get('patients/{patient_id}', [PatientController::class, 'show'])
                 ->where('patient_id', $patientIdPattern)
                 ->name('api.v1.patients.show');
+            Route::get('patients/{patient_id}/status-history', [PatientController::class, 'statusHistory'])
+                ->where('patient_id', $patientIdPattern)
+                ->name('api.v1.patients.status-history');
         });
+
+        // Patient admission status transitions (any active doctor or admin)
+        Route::post('patients/{patient_id}/status', [PatientController::class, 'changeStatus'])
+            ->where('patient_id', $patientIdPattern)
+            ->middleware('throttle:api-updates-create')
+            ->name('api.v1.patients.status.store');
 
         Route::get('doctors/directory', [DoctorDirectoryController::class, 'index'])
             ->middleware('throttle:api-patients-read')
@@ -133,6 +143,14 @@ Route::prefix('v1')->group(function (): void {
                     ->where('doctor_id', $doctorIdPattern)
                     ->name('api.v1.admin.doctors.approve');
             });
+
+            // Audit log review & CSV export (Admin only)
+            Route::get('audit-logs', [AdminAuditLogController::class, 'index'])
+                ->middleware('throttle:api-admin-read')
+                ->name('api.v1.admin.audit-logs.index');
+            Route::get('audit-logs/export', [AdminAuditLogController::class, 'export'])
+                ->middleware('throttle:api-admin-write')
+                ->name('api.v1.admin.audit-logs.export');
         });
     });
 });

@@ -61,6 +61,11 @@ const AdminPatientsPage = lazy(() =>
     default: m.AdminPatientsPage,
   })),
 );
+const AdminAuditLogsPage = lazy(() =>
+  import('@/features/admin/AdminAuditLogsPage').then((m) => ({
+    default: m.AdminAuditLogsPage,
+  })),
+);
 const NotFoundPage = lazy(() =>
   import('@/components/NotFoundPage').then((m) => ({
     default: m.NotFoundPage,
@@ -98,6 +103,7 @@ export function AppRoutes() {
               />
               <Route path="/admin/doctors" element={<AdminDoctorsPage />} />
               <Route path="/admin/patients" element={<AdminPatientsPage />} />
+              <Route path="/admin/audit-logs" element={<AdminAuditLogsPage />} />
             </Route>
           </Route>
         </Route>

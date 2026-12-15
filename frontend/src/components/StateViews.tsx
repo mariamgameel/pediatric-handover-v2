@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { AlertCircle, Inbox, RefreshCw } from 'lucide-react';
-import { en } from '@/i18n/en';
+import { useI18n } from '@/i18n/I18nContext';
 import { Button } from './Button';
 
 export function Skeleton({ className = '' }: { className?: string }) {
@@ -58,6 +58,8 @@ export function ErrorState({
   retryDisabled = false,
   action,
 }: ErrorStateProps) {
+  const { t } = useI18n();
+
   return (
     <div
       role="alert"
@@ -80,7 +82,7 @@ export function ErrorState({
             disabled={retryDisabled}
             leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
           >
-            {en.app.retry}
+            {t.app.retry}
           </Button>
         )}
         {action}

@@ -3,16 +3,17 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Alert } from '@/components/Alert';
 import { Button } from '@/components/Button';
 import { PageSpinner } from '@/components/Spinner';
-import { en } from '@/i18n/en';
+import { useI18n } from '@/i18n/I18nContext';
 import { useAuth } from './AuthContext';
 
 export function RequireAuth({ children }: { children?: ReactNode }) {
   const { isAuthenticated, isBootstrapping, bootstrapError, retryBootstrap, signOut } =
     useAuth();
+  const { t } = useI18n();
   const location = useLocation();
 
   if (isBootstrapping) {
-    return <PageSpinner label={en.session.checkingSession} />;
+    return <PageSpinner label={t.session.checkingSession} />;
   }
 
   if (bootstrapError) {
@@ -21,9 +22,9 @@ export function RequireAuth({ children }: { children?: ReactNode }) {
         <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <Alert variant="error">{bootstrapError}</Alert>
           <div className="flex flex-wrap gap-3">
-            <Button onClick={retryBootstrap}>{en.app.retry}</Button>
+            <Button onClick={retryBootstrap}>{t.app.retry}</Button>
             <Button variant="secondary" onClick={() => void signOut()}>
-              {en.nav.signOut}
+              {t.nav.signOut}
             </Button>
           </div>
         </div>
@@ -40,9 +41,10 @@ export function RequireAuth({ children }: { children?: ReactNode }) {
 
 export function RequireAdmin({ children }: { children?: ReactNode }) {
   const { doctor, isBootstrapping } = useAuth();
+  const { t } = useI18n();
 
   if (isBootstrapping) {
-    return <PageSpinner label={en.session.checkingSession} />;
+    return <PageSpinner label={t.session.checkingSession} />;
   }
 
   if (!doctor?.is_admin) {
@@ -54,9 +56,10 @@ export function RequireAdmin({ children }: { children?: ReactNode }) {
 
 export function GuestOnly({ children }: { children?: ReactNode }) {
   const { isAuthenticated, isBootstrapping } = useAuth();
+  const { t } = useI18n();
 
   if (isBootstrapping) {
-    return <PageSpinner label={en.session.checkingSession} />;
+    return <PageSpinner label={t.session.checkingSession} />;
   }
 
   if (isAuthenticated) {

@@ -6,6 +6,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  ScrollText,
   ShieldCheck,
   Stethoscope,
   Sun,
@@ -16,9 +17,10 @@ import {
 } from 'lucide-react';
 import * as adminDoctorsApi from '@/api/adminDoctors';
 import { queryKeys } from '@/api/queryKeys';
+import { LanguageToggle } from '@/components/LanguageToggle';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useTheme } from '@/hooks/useTheme';
-import { en, formatMessage } from '@/i18n/en';
+import { useI18n } from '@/i18n/I18nContext';
 
 interface NavItem {
   to: string;
@@ -26,22 +28,6 @@ interface NavItem {
   icon: typeof Users;
   showPendingBadge?: boolean;
 }
-
-const DOCTOR_NAV_ITEMS: ReadonlyArray<NavItem> = [
-  { to: '/activity', label: en.nav.activity, icon: Activity },
-  { to: '/patients', label: en.nav.patients, icon: Users },
-  { to: '/profile', label: en.nav.profile, icon: UserCircle },
-];
-
-const ADMIN_NAV_ITEMS: ReadonlyArray<NavItem> = [
-  {
-    to: '/admin/doctors',
-    label: en.nav.adminDoctors,
-    icon: ShieldCheck,
-    showPendingBadge: true,
-  },
-  { to: '/admin/patients', label: en.nav.adminPatients, icon: UserCog },
-];
 
 function navLinkClasses(isActive: boolean): string {
   return [
@@ -55,7 +41,25 @@ function navLinkClasses(isActive: boolean): string {
 export function AppShell() {
   const { doctor, signOut } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { t, formatMessage } = useI18n();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const doctorNavItems: ReadonlyArray<NavItem> = [
+    { to: '/activity', label: t.nav.activity, icon: Activity },
+    { to: '/patients', label: t.nav.patients, icon: Users },
+    { to: '/profile', label: t.nav.profile, icon: UserCircle },
+  ];
+
+  const adminNavItems: ReadonlyArray<NavItem> = [
+    {
+      to: '/admin/doctors',
+      label: t.nav.adminDoctors,
+      icon: ShieldCheck,
+      showPendingBadge: true,
+    },
+    { to: '/admin/patients', label: t.nav.adminPatients, icon: UserCog },
+    { to: '/admin/audit-logs', label: t.nav.adminAuditLogs, icon: ScrollText },
+  ];
   const mobileDrawerRef = useRef<HTMLElement | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -131,10 +135,10 @@ export function AppShell() {
           </div>
           <div className="min-w-0 leading-tight">
             <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {en.app.shortName}
+              {t.app.shortName}
             </p>
             <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-              {en.app.department}
+              {t.app.department}
             </p>
           </div>
         </div>
@@ -142,7 +146,7 @@ export function AppShell() {
         <button
           type="button"
           onClick={closeMenu}
-          aria-label={en.nav.closeMenu}
+          aria-label={t.nav.closeMenu}
           className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden dark:text-slate-400 dark:hover:bg-slate-800"
         >
           <X className="h-5 w-5" aria-hidden="true" />
@@ -154,7 +158,7 @@ export function AppShell() {
         aria-label="Main navigation"
       >
         <div className="space-y-1">
-          {DOCTOR_NAV_ITEMS.map((item) => {
+          {doctorNavItems.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
@@ -175,9 +179,9 @@ export function AppShell() {
         {isAdmin && (
           <div className="space-y-1 border-t border-slate-200 pt-4 dark:border-slate-800">
             <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {en.nav.adminSection}
+              {t.nav.adminSection}
             </p>
-            {ADMIN_NAV_ITEMS.map((item) => {
+            {adminNavItems.map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink
@@ -194,7 +198,7 @@ export function AppShell() {
                   {item.showPendingBadge && pendingCount > 0 && (
                     <span
                       data-testid="pending-approvals-badge"
-                      aria-label={formatMessage(en.nav.pendingApprovalsCount, {
+                      aria-label={formatMessage(t.nav.pendingApprovalsCount, {
                         count: pendingCount,
                       })}
                       className="inline-flex min-w-[22px] items-center justify-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-900/70 dark:text-amber-100"
@@ -218,35 +222,27 @@ export function AppShell() {
               </p>
               {doctor.is_admin && (
                 <span className="shrink-0 rounded-full bg-clinical-100 px-2 py-0.5 text-[11px] font-semibold text-clinical-800 dark:bg-clinical-900 dark:text-clinical-200">
-                  {en.nav.adminBadge}
+                  {t.nav.adminBadge}
                 </span>
               )}
             </div>
             <p className="truncate font-mono text-xs text-slate-500 dark:text-slate-400">
-              {doctor.doctor_id}
+              <bdi dir="ltr">{doctor.doctor_id}</bdi>
             </p>
           </div>
         )}
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void signOut()}
-            className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{en.nav.signOut}</span>
-          </button>
-
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <LanguageToggle />
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={
               theme === 'dark'
-                ? en.app.theme.toggleToLight
-                : en.app.theme.toggleToDark
+                ? t.app.theme.toggleToLight
+                : t.app.theme.toggleToDark
             }
-            className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             {theme === 'dark' ? (
               <Sun className="h-4 w-4" aria-hidden="true" />
@@ -255,6 +251,15 @@ export function AppShell() {
             )}
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => void signOut()}
+          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+        >
+          <LogOut className="h-4 w-4 shrink-0 rtl:rotate-180" aria-hidden="true" />
+          <span>{t.nav.signOut}</span>
+        </button>
       </div>
     </div>
   );
@@ -265,7 +270,7 @@ export function AppShell() {
         href="#app-main"
         className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-clinical-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
       >
-        {en.app.skipToContent}
+        {t.app.skipToContent}
       </a>
 
       {/* Mobile header */}
@@ -274,7 +279,7 @@ export function AppShell() {
           ref={menuButtonRef}
           type="button"
           onClick={() => setMobileMenuOpen(true)}
-          aria-label={en.nav.openMenu}
+          aria-label={t.nav.openMenu}
           aria-expanded={mobileMenuOpen}
           className="relative flex h-11 w-11 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
         >
@@ -293,26 +298,29 @@ export function AppShell() {
             aria-hidden="true"
           />
           <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            {en.app.shortName}
+            {t.app.shortName}
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={
-            theme === 'dark'
-              ? en.app.theme.toggleToLight
-              : en.app.theme.toggleToDark
-          }
-          className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-        >
-          {theme === 'dark' ? (
-            <Sun className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <Moon className="h-4 w-4" aria-hidden="true" />
-          )}
-        </button>
+        <div className="flex items-center gap-1">
+          <LanguageToggle />
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={
+              theme === 'dark'
+                ? t.app.theme.toggleToLight
+                : t.app.theme.toggleToDark
+            }
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            {theme === 'dark' ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </header>
 
       {/* Mobile navigation drawer */}

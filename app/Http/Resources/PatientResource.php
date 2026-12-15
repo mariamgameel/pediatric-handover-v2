@@ -33,6 +33,11 @@ class PatientResource extends JsonResource
             'full_name' => $this->full_name,
             'date_of_birth' => $this->date_of_birth?->format('Y-m-d'),
             'gender' => $this->gender,
+            'status' => $this->status ?? 'admitted',
+            'admitted_at' => $this->admitted_at?->toIso8601ZuluString(),
+            'status_changed_at' => $this->status_changed_at?->toIso8601ZuluString(),
+            'transfer_destination' => $this->transfer_destination,
+            'status_note' => $this->status_note,
             'created_at' => $this->created_at?->toIso8601ZuluString(),
             'updated_at' => $this->updated_at?->toIso8601ZuluString(),
         ];

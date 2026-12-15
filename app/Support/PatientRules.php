@@ -46,6 +46,8 @@ class PatientRules
     {
         $patientIdMaxLength = (int) config('hospital.patient_id_max_length', 64);
         $patientIdPattern = (string) config('hospital.patient_id_pattern', '/^[A-Za-z0-9\-_]+$/');
+        /** @var list<string> $allowedStatuses */
+        $allowedStatuses = config('hospital.patient_statuses', ['admitted', 'transferred', 'discharged']);
 
         return array_merge([
             'patient_id' => [
@@ -55,7 +57,12 @@ class PatientRules
                 'regex:' . $patientIdPattern,
                 'unique:patients,patient_id',
             ],
-        ], self::baseRules());
+        ], self::baseRules(), [
+            'status' => ['sometimes', 'nullable', 'string', Rule::in($allowedStatuses)],
+            'admitted_at' => ['sometimes', 'nullable', 'date', 'before_or_equal:' . now()->addMinutes(5)->toIso8601String()],
+            'transfer_destination' => ['required_if:status,transferred', 'nullable', 'string', 'max:255'],
+            'status_note' => ['sometimes', 'nullable', 'string', 'max:500'],
+        ]);
     }
 
     /**

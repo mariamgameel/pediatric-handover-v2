@@ -29,7 +29,7 @@ import { useToast } from '@/components/ToastProvider';
 import { useAuth } from '@/features/auth/AuthContext';
 import { GoogleSignInButton } from '@/features/auth/GoogleSignInButton';
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
-import { en } from '@/i18n/en';
+import { getCurrentDictionary, useI18n } from '@/i18n/I18nContext';
 import { formatHospitalDateTime } from '@/lib/datetime';
 import { env } from '@/lib/env';
 import {
@@ -43,7 +43,10 @@ const accountInfoSchema = z.object({
   full_name: fullNameSchema,
   phone_number: profilePhoneSchema,
   email: emailSchema,
-  current_password: z.string().max(72, en.validation.passwordMax).optional(),
+  current_password: z
+    .string()
+    .max(72, { error: () => getCurrentDictionary().validation.passwordMax })
+    .optional(),
 });
 
 type AccountInfoFormValues = z.infer<typeof accountInfoSchema>;
@@ -52,17 +55,19 @@ const changePasswordSchema = z
   .object({
     current_password: z
       .string()
-      .min(1, en.validation.required)
-      .max(72, en.validation.passwordMax),
+      .min(1, { error: () => getCurrentDictionary().validation.required })
+      .max(72, { error: () => getCurrentDictionary().validation.passwordMax }),
     password: passwordSchema,
-    password_confirmation: z.string().min(1, en.validation.required),
+    password_confirmation: z
+      .string()
+      .min(1, { error: () => getCurrentDictionary().validation.required }),
   })
   .refine((data) => data.password === data.password_confirmation, {
-    message: en.validation.passwordConfirmMismatch,
+    error: () => getCurrentDictionary().validation.passwordConfirmMismatch,
     path: ['password_confirmation'],
   })
   .refine((data) => data.password !== data.current_password, {
-    message: en.validation.passwordMustDiffer,
+    error: () => getCurrentDictionary().validation.passwordMustDiffer,
     path: ['password'],
   });
 
@@ -75,6 +80,7 @@ function AccountInfoSection({
   doctor: Doctor;
   onDoctorUpdated: (next: Doctor) => void;
 }) {
+  const { t } = useI18n();
   const { showToast } = useToast();
   const [formError, setFormError] = useState<string | null>(null);
   const cooldown = useRateLimitCooldown();
@@ -136,7 +142,7 @@ function AccountInfoSection({
     ) {
       setError('current_password', {
         type: 'manual',
-        message: en.validation.currentPasswordRequiredForEmail,
+        message: t.validation.currentPasswordRequiredForEmail,
       });
       return;
     }
@@ -164,7 +170,7 @@ function AccountInfoSection({
         email: response.data.doctor.email,
         current_password: '',
       });
-      showToast(en.profile.profileSavedToast, 'success');
+      showToast(t.profile.profileSavedToast, 'success');
     } catch (error) {
       if (isApiClientError(error)) {
         if (error.status === 429) {
@@ -199,7 +205,7 @@ function AccountInfoSection({
           id="profile-account-heading"
           className="text-lg font-semibold text-slate-900 dark:text-slate-100"
         >
-          {en.profile.accountSectionTitle}
+          {t.profile.accountSectionTitle}
         </h2>
       </div>
 
@@ -207,15 +213,18 @@ function AccountInfoSection({
       <dl className="mb-5 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-800/40">
         <div>
           <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            {en.profile.hospitalIdLabel}
+            {t.profile.hospitalIdLabel}
           </dt>
           <dd className="mt-1 flex flex-wrap items-center gap-2">
-            <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+            <bdi
+              dir="ltr"
+              className="font-mono font-semibold text-slate-900 dark:text-slate-100"
+            >
               {doctor.doctor_id}
-            </span>
+            </bdi>
             {doctor.is_admin && (
               <span className="rounded-full bg-clinical-100 px-2 py-0.5 text-[11px] font-semibold text-clinical-800 dark:bg-clinical-900 dark:text-clinical-200">
-                {en.nav.adminBadge}
+                {t.nav.adminBadge}
               </span>
             )}
           </dd>
@@ -223,7 +232,7 @@ function AccountInfoSection({
 
         <div>
           <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            {en.profile.approvedAtLabel}
+            {t.profile.approvedAtLabel}
           </dt>
           <dd className="mt-1 text-slate-800 dark:text-slate-200">
             {formatHospitalDateTime(doctor.approved_at)}
@@ -232,12 +241,12 @@ function AccountInfoSection({
 
         <div>
           <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            {en.profile.lastLoginLabel}
+            {t.profile.lastLoginLabel}
           </dt>
           <dd className="mt-1 text-slate-800 dark:text-slate-200">
             {doctor.last_login_at
               ? formatHospitalDateTime(doctor.last_login_at)
-              : en.profile.neverLoggedIn}
+              : t.profile.neverLoggedIn}
           </dd>
         </div>
       </dl>
@@ -251,7 +260,7 @@ function AccountInfoSection({
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <FormField
-          label={en.profile.fullNameLabel}
+          label={t.profile.fullNameLabel}
           autoComplete="name"
           required
           error={errors.full_name?.message}
@@ -259,9 +268,10 @@ function AccountInfoSection({
         />
 
         <FormField
-          label={en.profile.phoneLabel}
+          label={t.profile.phoneLabel}
           type="tel"
-          placeholder={en.profile.phonePlaceholder}
+          dir="ltr"
+          placeholder={t.profile.phonePlaceholder}
           autoComplete="tel"
           error={errors.phone_number?.message}
           {...register('phone_number')}
@@ -269,14 +279,15 @@ function AccountInfoSection({
 
         <div className="space-y-1.5">
           <FormField
-            label={en.profile.emailLabel}
+            label={t.profile.emailLabel}
             type="email"
+            dir="ltr"
             autoComplete="email"
             readOnly={doctor.is_google_linked}
             disabled={doctor.is_google_linked}
             required={!doctor.is_google_linked}
             hint={
-              doctor.is_google_linked ? en.profile.emailLockedNote : undefined
+              doctor.is_google_linked ? t.profile.emailLockedNote : undefined
             }
             error={errors.email?.message}
             {...register('email')}
@@ -284,7 +295,7 @@ function AccountInfoSection({
           {doctor.is_google_linked && (
             <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{en.profile.emailLockedNote}</span>
+              <span>{t.profile.emailLockedNote}</span>
             </p>
           )}
         </div>
@@ -292,9 +303,9 @@ function AccountInfoSection({
         {requiresCurrentPasswordForEmail && (
           <div className="rounded-lg border border-clinical-200 bg-clinical-50/50 p-4 dark:border-clinical-800 dark:bg-clinical-950/30">
             <FormField
-              label={en.profile.currentPasswordForEmailLabel}
+              label={t.profile.currentPasswordForEmailLabel}
               type="password"
-              placeholder={en.profile.currentPasswordPlaceholder}
+              placeholder={t.profile.currentPasswordPlaceholder}
               autoComplete="current-password"
               allowPasswordToggle
               required
@@ -308,10 +319,10 @@ function AccountInfoSection({
           <Button
             type="submit"
             isLoading={isSubmitting}
-            loadingText={en.profile.savingProfile}
+            loadingText={t.profile.savingProfile}
             disabled={!hasAnyChange || cooldown.isLocked}
           >
-            {en.profile.saveProfile}
+            {t.profile.saveProfile}
           </Button>
         </div>
       </form>
@@ -320,6 +331,7 @@ function AccountInfoSection({
 }
 
 function ChangePasswordSection({ doctor }: { doctor: Doctor }) {
+  const { t } = useI18n();
   const { showToast } = useToast();
   const [formError, setFormError] = useState<string | null>(null);
   const cooldown = useRateLimitCooldown();
@@ -354,7 +366,7 @@ function ChangePasswordSection({ doctor }: { doctor: Doctor }) {
         password: '',
         password_confirmation: '',
       });
-      showToast(en.profile.passwordChangedToast, 'success');
+      showToast(t.profile.passwordChangedToast, 'success');
     } catch (error) {
       if (isApiClientError(error)) {
         if (error.status === 429) {
@@ -388,18 +400,18 @@ function ChangePasswordSection({ doctor }: { doctor: Doctor }) {
           id="profile-password-heading"
           className="text-lg font-semibold text-slate-900 dark:text-slate-100"
         >
-          {en.profile.passwordSectionTitle}
+          {t.profile.passwordSectionTitle}
         </h2>
       </div>
 
       {!doctor.has_password ? (
         <Alert variant="info" className="mt-3">
-          {en.profile.googleOnlyPasswordNote}
+          {t.profile.googleOnlyPasswordNote}
         </Alert>
       ) : (
         <>
           <p className="mb-5 text-sm text-slate-600 dark:text-slate-400">
-            {en.profile.passwordSectionSubtitle}
+            {t.profile.passwordSectionSubtitle}
           </p>
 
           <RateLimitBanner
@@ -414,7 +426,7 @@ function ChangePasswordSection({ doctor }: { doctor: Doctor }) {
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
             <FormField
-              label={en.profile.currentPasswordLabel}
+              label={t.profile.currentPasswordLabel}
               type="password"
               autoComplete="current-password"
               allowPasswordToggle
@@ -424,9 +436,9 @@ function ChangePasswordSection({ doctor }: { doctor: Doctor }) {
             />
 
             <FormField
-              label={en.profile.newPasswordLabel}
+              label={t.profile.newPasswordLabel}
               type="password"
-              hint={en.auth.register.passwordHint}
+              hint={t.auth.register.passwordHint}
               autoComplete="new-password"
               allowPasswordToggle
               required
@@ -435,7 +447,7 @@ function ChangePasswordSection({ doctor }: { doctor: Doctor }) {
             />
 
             <FormField
-              label={en.profile.confirmNewPasswordLabel}
+              label={t.profile.confirmNewPasswordLabel}
               type="password"
               autoComplete="new-password"
               allowPasswordToggle
@@ -448,10 +460,10 @@ function ChangePasswordSection({ doctor }: { doctor: Doctor }) {
               <Button
                 type="submit"
                 isLoading={isSubmitting}
-                loadingText={en.profile.updatingPassword}
+                loadingText={t.profile.updatingPassword}
                 disabled={cooldown.isLocked}
               >
-                {en.profile.updatePassword}
+                {t.profile.updatePassword}
               </Button>
             </div>
           </form>
@@ -468,6 +480,7 @@ function LinkGoogleSection({
   doctor: Doctor;
   onDoctorUpdated: (next: Doctor) => void;
 }) {
+  const { t } = useI18n();
   const { showToast } = useToast();
   const [currentPassword, setCurrentPassword] = useState('');
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -489,7 +502,7 @@ function LinkGoogleSection({
     setLinkError(null);
 
     if (!currentPassword) {
-      setPasswordError(en.validation.required);
+      setPasswordError(t.validation.required);
       return;
     }
 
@@ -501,7 +514,7 @@ function LinkGoogleSection({
       });
       setCurrentPassword('');
       onDoctorUpdated(response.data.doctor);
-      showToast(en.profile.googleLinkedToast, 'success');
+      showToast(t.profile.googleLinkedToast, 'success');
     } catch (error) {
       if (isApiClientError(error)) {
         if (error.status === 429) {
@@ -543,40 +556,40 @@ function LinkGoogleSection({
             id="profile-google-heading"
             className="text-lg font-semibold text-slate-900 dark:text-slate-100"
           >
-            {en.profile.googleSectionTitle}
+            {t.profile.googleSectionTitle}
           </h2>
         </div>
 
         {doctor.is_google_linked && (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-200">
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{en.profile.googleLinkedBadge}</span>
+            <span>{t.profile.googleLinkedBadge}</span>
           </span>
         )}
       </div>
 
       {doctor.is_google_linked ? (
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          {en.profile.googleLinkedDescription}
+          {t.profile.googleLinkedDescription}
         </p>
       ) : (
         <div className="space-y-4">
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            {en.profile.googleLinkDescription}
+            {t.profile.googleLinkDescription}
           </p>
 
           <RateLimitBanner secondsRemaining={cooldown.secondsRemaining} />
           {linkError && <Alert variant="error">{linkError}</Alert>}
 
           <FormField
-            label={en.profile.googleLinkPasswordLabel}
+            label={t.profile.googleLinkPasswordLabel}
             type="password"
             value={currentPassword}
             onChange={(e) => {
               setCurrentPassword(e.target.value);
               if (passwordError) setPasswordError(null);
             }}
-            hint={en.profile.googleLinkPasswordHint}
+            hint={t.profile.googleLinkPasswordHint}
             autoComplete="current-password"
             allowPasswordToggle
             required
@@ -593,13 +606,13 @@ function LinkGoogleSection({
               />
               {isLinking && (
                 <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                  {en.profile.googleLinking}
+                  {t.profile.googleLinking}
                 </p>
               )}
             </div>
           ) : (
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {en.profile.googleLinkEnterPasswordPrompt}
+              {t.profile.googleLinkEnterPasswordPrompt}
             </p>
           )}
         </div>
@@ -609,6 +622,7 @@ function LinkGoogleSection({
 }
 
 function SessionsSection() {
+  const { t } = useI18n();
   const { signOut, signOutAll } = useAuth();
   const [confirmLogoutAllOpen, setConfirmLogoutAllOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -647,12 +661,12 @@ function SessionsSection() {
           id="profile-sessions-heading"
           className="text-lg font-semibold text-slate-900 dark:text-slate-100"
         >
-          {en.profile.sessionsSectionTitle}
+          {t.profile.sessionsSectionTitle}
         </h2>
       </div>
 
       <p className="mb-5 text-sm text-slate-600 dark:text-slate-400">
-        {en.profile.sessionsSectionSubtitle}
+        {t.profile.sessionsSectionSubtitle}
       </p>
 
       <div className="flex flex-wrap gap-3">
@@ -660,11 +674,11 @@ function SessionsSection() {
           variant="secondary"
           onClick={() => void handleLogout()}
           isLoading={isLoggingOut}
-          loadingText={en.profile.loggingOut}
+          loadingText={t.profile.loggingOut}
           disabled={isLoggingOutAll}
-          leftIcon={<LogOut className="h-4 w-4" aria-hidden="true" />}
+          leftIcon={<LogOut className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />}
         >
-          {en.profile.logoutCurrent}
+          {t.profile.logoutCurrent}
         </Button>
 
         <Button
@@ -673,15 +687,15 @@ function SessionsSection() {
           disabled={isLoggingOut || isLoggingOutAll}
           leftIcon={<Smartphone className="h-4 w-4" aria-hidden="true" />}
         >
-          {en.profile.logoutAll}
+          {t.profile.logoutAll}
         </Button>
       </div>
 
       <Modal
         open={confirmLogoutAllOpen}
         onClose={() => setConfirmLogoutAllOpen(false)}
-        title={en.profile.logoutAllConfirmTitle}
-        description={en.profile.logoutAllConfirmDescription}
+        title={t.profile.logoutAllConfirmTitle}
+        description={t.profile.logoutAllConfirmDescription}
         preventClose={isLoggingOutAll}
       >
         <div className="flex flex-wrap justify-end gap-3 pt-2">
@@ -690,15 +704,15 @@ function SessionsSection() {
             onClick={() => setConfirmLogoutAllOpen(false)}
             disabled={isLoggingOutAll}
           >
-            {en.app.cancel}
+            {t.app.cancel}
           </Button>
           <Button
             variant="danger"
             onClick={() => void handleLogoutAll()}
             isLoading={isLoggingOutAll}
-            loadingText={en.profile.loggingOut}
+            loadingText={t.profile.loggingOut}
           >
-            {en.profile.logoutAllConfirmAction}
+            {t.profile.logoutAllConfirmAction}
           </Button>
         </div>
       </Modal>
@@ -707,6 +721,7 @@ function SessionsSection() {
 }
 
 export function ProfilePage() {
+  const { t } = useI18n();
   const { doctor, setDoctor } = useAuth();
 
   if (!doctor) {
@@ -722,10 +737,10 @@ export function ProfilePage() {
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-          {en.profile.title}
+          {t.profile.title}
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          {en.profile.subtitle}
+          {t.profile.subtitle}
         </p>
       </div>
 

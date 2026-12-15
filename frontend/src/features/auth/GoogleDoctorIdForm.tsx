@@ -13,7 +13,7 @@ import { Button } from '@/components/Button';
 import { FormField } from '@/components/FormField';
 import { RateLimitBanner } from '@/components/RateLimitBanner';
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
-import { en } from '@/i18n/en';
+import { useI18n } from '@/i18n/I18nContext';
 import { doctorIdSchema } from '@/lib/validation';
 
 const googleDoctorIdFormSchema = z.object({
@@ -39,6 +39,7 @@ export function GoogleDoctorIdForm({
   onSuccessPending,
   onCancel,
 }: GoogleDoctorIdFormProps) {
+  const { t } = useI18n();
   const [formError, setFormError] = useState<string | null>(null);
   const cooldown = useRateLimitCooldown();
 
@@ -58,7 +59,7 @@ export function GoogleDoctorIdForm({
       const response = await authApi.googleAuth({
         id_token: pendingGoogle.idToken,
         doctor_id: values.doctor_id.trim(),
-        device_name: en.auth.deviceName,
+        device_name: t.auth.deviceName,
       });
 
       onSuccessPending(pendingGoogle.email, response.message);
@@ -81,23 +82,26 @@ export function GoogleDoctorIdForm({
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
       <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-800/60">
         <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-          {en.auth.google.googleAccountLabel}
+          {t.auth.google.googleAccountLabel}
         </p>
         {pendingGoogle.name && (
           <p className="mt-0.5 font-medium text-slate-900 dark:text-slate-100">
             {pendingGoogle.name}
           </p>
         )}
-        <p className="text-slate-600 dark:text-slate-300">{pendingGoogle.email}</p>
+        <p className="text-slate-600 dark:text-slate-300">
+          <bdi dir="ltr">{pendingGoogle.email}</bdi>
+        </p>
       </div>
 
       <RateLimitBanner secondsRemaining={cooldown.secondsRemaining} />
       {formError && <Alert variant="error">{formError}</Alert>}
 
       <FormField
-        label={en.auth.google.doctorIdLabel}
-        placeholder={en.auth.google.doctorIdPlaceholder}
-        hint={en.auth.register.doctorIdHint}
+        label={t.auth.google.doctorIdLabel}
+        dir="ltr"
+        placeholder={t.auth.google.doctorIdPlaceholder}
+        hint={t.auth.register.doctorIdHint}
         required
         autoComplete="off"
         error={errors.doctor_id?.message}
@@ -109,10 +113,10 @@ export function GoogleDoctorIdForm({
           type="submit"
           fullWidth
           isLoading={isSubmitting}
-          loadingText={en.auth.google.submittingDoctorId}
+          loadingText={t.auth.google.submittingDoctorId}
           disabled={cooldown.isLocked}
         >
-          {en.auth.google.submitDoctorId}
+          {t.auth.google.submitDoctorId}
         </Button>
 
         <Button
@@ -122,7 +126,7 @@ export function GoogleDoctorIdForm({
           onClick={onCancel}
           disabled={isSubmitting}
         >
-          {en.auth.google.cancelDoctorId}
+          {t.auth.google.cancelDoctorId}
         </Button>
       </div>
     </form>

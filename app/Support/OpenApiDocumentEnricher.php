@@ -43,6 +43,7 @@ class OpenApiDocumentEnricher
             new Tag('Doctors Directory', 'Minimal approved/deactivated doctor directory for clinical author filters.'),
             new Tag('Admin — Doctors', 'Administrator approval, deactivation, restoration, and inspection of doctor accounts.'),
             new Tag('Admin — Patients', 'Administrator patient record creation, updates (patient_id immutable), and safe deletion.'),
+            new Tag('Admin — Audit Logs', 'Administrator read-only review and CSV export of minimized, immutable audit records.'),
         ];
 
         $this->registerComponentSchemas($openApi->components);
@@ -60,11 +61,14 @@ class OpenApiDocumentEnricher
         $components->addSchema('AdminDoctorResource', Schema::fromType($this->adminDoctorResourceType()));
         $components->addSchema('DoctorDirectoryResource', Schema::fromType($this->doctorDirectoryResourceType()));
         $components->addSchema('PatientResource', Schema::fromType($this->patientResourceType()));
+        $components->addSchema('PatientStatusEventResource', Schema::fromType($this->patientStatusEventResourceType($components)));
         $components->addSchema('PatientSummary', Schema::fromType($this->patientSummaryType()));
         $components->addSchema('ClinicalUpdateAuthor', Schema::fromType($this->clinicalUpdateAuthorType()));
+        $components->addSchema('ClinicalObservationResource', Schema::fromType($this->clinicalObservationResourceType()));
         $components->addSchema('ClinicalUpdateCorrectionSummary', Schema::fromType($this->clinicalUpdateCorrectionSummaryType($components)));
         $components->addSchema('ClinicalUpdateResource', Schema::fromType($this->clinicalUpdateResourceType($components)));
         $components->addSchema('RecentClinicalUpdateResource', Schema::fromType($this->recentClinicalUpdateResourceType($components)));
+        $components->addSchema('AuditLogResource', Schema::fromType($this->auditLogResourceType()));
         $components->addSchema('PageMeta', Schema::fromType($this->pageMetaType()));
         $components->addSchema('CursorMeta', Schema::fromType($this->cursorMetaType()));
         $components->addSchema('ErrorEnvelope', Schema::fromType($this->errorEnvelopeType()));
@@ -230,6 +234,34 @@ class OpenApiDocumentEnricher
                     $this->successResponse(200, 'Patient record details.', $this->objectOf([
                         'patient' => $this->ref('PatientResource', $components),
                     ])),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(404, 'Patient not found (`not_found`).', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'POST /patients/{patient_id}/status':
+                $operation->tags = ['Patients'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(200, 'Admission status transition recorded and append-only event created.', $this->objectOf([
+                        'patient' => $this->ref('PatientResource', $components),
+                        'event' => $this->ref('PatientStatusEventResource', $components),
+                    ])),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(404, 'Patient not found (`not_found`).', $components),
+                    $this->errorResponse(422, 'Validation failed (`validation_failed`), including missing `transfer_destination` for `transferred`.', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'GET /patients/{patient_id}/status-history':
+                $operation->tags = ['Patients'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(
+                        200,
+                        'Chronological append-only admission status transition history for the patient (newest first).',
+                        (new ArrayType())->setItems($this->ref('PatientStatusEventResource', $components))
+                    ),
                     $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
                     $this->errorResponse(404, 'Patient not found (`not_found`).', $components),
                     $this->rateLimitResponse($components),
@@ -432,11 +464,41 @@ class OpenApiDocumentEnricher
             case 'DELETE /admin/patients/{patient_id}':
                 $operation->tags = ['Admin — Patients'];
                 $this->replaceResponses($operation, [
-                    $this->successResponse(200, 'Patient record deleted (only permitted when no clinical updates exist).', null),
+                    $this->successResponse(200, 'Patient record deleted (only permitted when no clinical updates or status events exist).', null),
                     $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
                     $this->errorResponse(403, 'Administrator access required (`forbidden`).', $components),
                     $this->errorResponse(404, 'Patient not found (`not_found`).', $components),
-                    $this->errorResponse(409, 'Patient has existing clinical updates and cannot be deleted (`patient_has_clinical_updates`).', $components),
+                    $this->errorResponse(409, 'Patient has existing clinical updates or status history and cannot be deleted (`patient_has_clinical_updates`).', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'GET /admin/audit-logs':
+                $operation->tags = ['Admin — Audit Logs'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(
+                        200,
+                        'Paginated minimized audit trail records (newest first). Never includes clinical text, patient names, or secrets.',
+                        (new ArrayType())->setItems($this->ref('AuditLogResource', $components)),
+                        $this->ref('PageMeta', $components)
+                    ),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Administrator access required (`forbidden`).', $components),
+                    $this->errorResponse(422, 'Invalid filter parameters (`validation_failed`).', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'GET /admin/audit-logs/export':
+                $operation->tags = ['Admin — Audit Logs'];
+                $csvResponse = Response::make(200)
+                    ->setDescription('Formula-injection-safe CSV export of filtered minimized audit records. Logs a single `admin.audit.exported` entry.')
+                    ->setContent('text/csv', Schema::fromType(new StringType()));
+                $this->replaceResponses($operation, [
+                    $csvResponse,
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Administrator access required (`forbidden`).', $components),
+                    $this->errorResponse(422, 'Invalid filter parameters (`validation_failed`).', $components),
                     $this->rateLimitResponse($components),
                 ]);
                 break;
@@ -615,9 +677,61 @@ class OpenApiDocumentEnricher
             ->addProperty('full_name', (new StringType())->example('Baby Adam Kareem'))
             ->addProperty('date_of_birth', (new StringType())->format('date')->example('2025-09-14'))
             ->addProperty('gender', (new StringType())->enum(['male', 'female'])->example('male'))
+            ->addProperty('status', (new StringType())->enum(['admitted', 'transferred', 'discharged'])->example('admitted'))
+            ->addProperty('admitted_at', (new StringType())->format('date-time')->nullable(true)->setDescription('UTC ISO-8601 admission timestamp. For pre-existing patients migrated before status tracking, backfilled from created_at as an approximate proxy date.'))
+            ->addProperty('status_changed_at', (new StringType())->format('date-time')->nullable(true))
+            ->addProperty('transfer_destination', (new StringType())->nullable(true)->example('PICU Ward B'))
+            ->addProperty('status_note', (new StringType())->nullable(true))
             ->addProperty('created_at', (new StringType())->format('date-time')->example('2026-11-20T18:00:00Z'))
             ->addProperty('updated_at', (new StringType())->format('date-time')->example('2026-11-20T18:00:00Z'))
-            ->setRequired(['patient_id', 'full_name', 'date_of_birth', 'gender', 'created_at', 'updated_at']);
+            ->setRequired([
+                'patient_id', 'full_name', 'date_of_birth', 'gender',
+                'status', 'admitted_at', 'status_changed_at', 'transfer_destination', 'status_note',
+                'created_at', 'updated_at',
+            ]);
+    }
+
+    private function patientStatusEventResourceType(Components $components): ObjectType
+    {
+        return (new ObjectType())
+            ->addProperty('event_id', (new StringType())->example('01JFN5X0Q2M8T7R4V9W1Y3Z5AB'))
+            ->addProperty('patient_id', (new StringType())->example('PAT-10001'))
+            ->addProperty('from_status', (new StringType())->enum(['admitted', 'transferred', 'discharged'])->nullable(true))
+            ->addProperty('to_status', (new StringType())->enum(['admitted', 'transferred', 'discharged'])->example('transferred'))
+            ->addProperty('effective_at', (new StringType())->format('date-time')->example('2026-12-15T10:00:00Z'))
+            ->addProperty('destination', (new StringType())->nullable(true)->example('PICU Bed 4'))
+            ->addProperty('note', (new StringType())->nullable(true))
+            ->addProperty('changed_by', $this->ref('ClinicalUpdateAuthor', $components))
+            ->addProperty('created_at', (new StringType())->format('date-time')->example('2026-12-15T10:00:00Z'))
+            ->setRequired(['event_id', 'patient_id', 'from_status', 'to_status', 'effective_at', 'destination', 'note', 'changed_by', 'created_at']);
+    }
+
+    private function clinicalObservationResourceType(): ObjectType
+    {
+        return (new ObjectType())
+            ->addProperty('observation_id', (new StringType())->example('01JFN5X0Q2M8T7R4V9W1Y3Z5CD'))
+            ->addProperty('type', (new StringType())->enum(['temperature', 'heart_rate', 'respiratory_rate', 'oxygen_saturation', 'blood_pressure_systolic', 'blood_pressure_diastolic', 'weight'])->example('temperature'))
+            ->addProperty('value', (new \Dedoc\Scramble\Support\Generator\Types\NumberType())->example(37.2))
+            ->addProperty('unit', (new StringType())->example('°C'))
+            ->addProperty('observed_at', (new StringType())->format('date-time')->example('2026-12-15T10:00:00Z'))
+            ->addProperty('created_at', (new StringType())->format('date-time')->example('2026-12-15T10:00:00Z'))
+            ->setRequired(['observation_id', 'type', 'value', 'unit', 'observed_at', 'created_at']);
+    }
+
+    private function auditLogResourceType(): ObjectType
+    {
+        return (new ObjectType())
+            ->addProperty('audit_id', (new StringType())->example('01JFN5X0Q2M8T7R4V9W1Y3Z5EF'))
+            ->addProperty('event', (new StringType())->example('patient.status.changed'))
+            ->addProperty('actor_doctor_id', (new StringType())->nullable(true)->example('DOC-10001'))
+            ->addProperty('actor_name', (new StringType())->nullable(true)->example('Dr. Nadia Hassan'))
+            ->addProperty('target_type', (new StringType())->nullable(true)->example('patient'))
+            ->addProperty('target_id', (new StringType())->nullable(true)->example('PAT-10001'))
+            ->addProperty('metadata', (new ObjectType())->nullable(true))
+            ->addProperty('ip_address', (new StringType())->nullable(true)->example('127.0.0.1'))
+            ->addProperty('request_id', (new StringType())->format('uuid')->nullable(true))
+            ->addProperty('created_at', (new StringType())->format('date-time')->example('2026-12-15T10:00:00Z'))
+            ->setRequired(['audit_id', 'event', 'actor_doctor_id', 'actor_name', 'target_type', 'target_id', 'metadata', 'ip_address', 'request_id', 'created_at']);
     }
 
     private function patientSummaryType(): ObjectType
@@ -651,13 +765,16 @@ class OpenApiDocumentEnricher
         return (new ObjectType())
             ->addProperty('update_id', (new StringType())->example('01ARZ3NDEKTSV4RRFFQ69G5FAV'))
             ->addProperty('patient_id', (new StringType())->example('PAT-10001'))
-            ->addProperty('content', (new StringType())->setDescription('Plain text only (1–5000 chars). Clients must never render as HTML.')->example('Vitals stable, temp 37.0 C, tolerating oral feeds.'))
+            ->addProperty('content', (new StringType())->nullable(true)->setDescription('Plain text (1–5000 chars), or null for observation-only updates. Clients must never render as HTML.')->example('Vitals stable, temp 37.0 C, tolerating oral feeds.'))
+            ->addProperty('is_urgent', (new BooleanType())->example(false))
+            ->addProperty('urgency_reason', (new StringType())->nullable(true)->example(null))
+            ->addProperty('observations', (new ArrayType())->setItems($this->ref('ClinicalObservationResource', $components)))
             ->addProperty('author', $this->ref('ClinicalUpdateAuthor', $components))
             ->addProperty('corrects_update_id', (new StringType())->nullable(true)->example(null))
             ->addProperty('created_at', (new StringType())->format('date-time')->example('2026-12-15T10:00:00Z'))
             ->addProperty('corrections_count', (new IntegerType())->example(0))
             ->addProperty('corrections', (new ArrayType())->setItems($this->ref('ClinicalUpdateCorrectionSummary', $components)))
-            ->setRequired(['update_id', 'patient_id', 'content', 'author', 'corrects_update_id', 'created_at']);
+            ->setRequired(['update_id', 'patient_id', 'content', 'is_urgent', 'urgency_reason', 'observations', 'author', 'corrects_update_id', 'created_at']);
     }
 
     private function recentClinicalUpdateResourceType(Components $components): ObjectType
@@ -666,12 +783,15 @@ class OpenApiDocumentEnricher
             ->addProperty('update_id', (new StringType())->example('01ARZ3NDEKTSV4RRFFQ69G5FAV'))
             ->addProperty('patient_id', (new StringType())->example('PAT-10001'))
             ->addProperty('patient', $this->ref('PatientSummary', $components))
-            ->addProperty('content', (new StringType())->setDescription('Plain text only (1–5000 chars). Clients must never render as HTML.'))
+            ->addProperty('content', (new StringType())->nullable(true)->setDescription('Plain text (1–5000 chars), or null for observation-only updates. Clients must never render as HTML.'))
+            ->addProperty('is_urgent', (new BooleanType())->example(false))
+            ->addProperty('urgency_reason', (new StringType())->nullable(true)->example(null))
+            ->addProperty('observations', (new ArrayType())->setItems($this->ref('ClinicalObservationResource', $components)))
             ->addProperty('author', $this->ref('ClinicalUpdateAuthor', $components))
             ->addProperty('corrects_update_id', (new StringType())->nullable(true)->example(null))
             ->addProperty('created_at', (new StringType())->format('date-time')->example('2026-12-15T10:00:00Z'))
             ->addProperty('corrections_count', (new IntegerType())->example(0))
-            ->setRequired(['update_id', 'patient_id', 'patient', 'content', 'author', 'corrects_update_id', 'created_at', 'corrections_count']);
+            ->setRequired(['update_id', 'patient_id', 'patient', 'content', 'is_urgent', 'urgency_reason', 'observations', 'author', 'corrects_update_id', 'created_at', 'corrections_count']);
     }
 
     private function pageMetaType(): ObjectType

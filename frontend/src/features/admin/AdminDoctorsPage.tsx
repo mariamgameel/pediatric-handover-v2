@@ -33,21 +33,12 @@ import { useToast } from '@/components/ToastProvider';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
-import { en, formatMessage } from '@/i18n/en';
+import { formatMessage } from '@/i18n/en';
+import { useI18n } from '@/i18n/I18nContext';
 import { formatHospitalDateTime } from '@/lib/datetime';
 import { DoctorDetailDrawer, DoctorStatusBadge } from './DoctorDetailDrawer';
 
 const PER_PAGE = 20;
-
-const TABS: ReadonlyArray<{
-  key: AdminDoctorStatusFilter;
-  label: string;
-}> = [
-  { key: 'pending', label: en.admin.doctors.tabs.pending },
-  { key: 'active', label: en.admin.doctors.tabs.active },
-  { key: 'deactivated', label: en.admin.doctors.tabs.deactivated },
-  { key: 'all', label: en.admin.doctors.tabs.all },
-];
 
 const CONFLICT_CODES = new Set([
   'doctor_already_approved',
@@ -57,8 +48,9 @@ const CONFLICT_CODES = new Set([
 ]);
 
 function DoctorsListSkeleton() {
+  const { t } = useI18n();
   return (
-    <div className="space-y-3" aria-busy="true" aria-label={en.app.loading}>
+    <div className="space-y-3" aria-busy="true" aria-label={t.app.loading}>
       {Array.from({ length: 5 }).map((_, idx) => (
         <div
           key={idx}
@@ -78,10 +70,21 @@ function DoctorsListSkeleton() {
 }
 
 export function AdminDoctorsPage() {
+  const { t } = useI18n();
   const { doctor: currentDoctor } = useAuth();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const cooldown = useRateLimitCooldown();
+
+  const tabs: ReadonlyArray<{
+    key: AdminDoctorStatusFilter;
+    label: string;
+  }> = [
+    { key: 'pending', label: t.admin.doctors.tabs.pending },
+    { key: 'active', label: t.admin.doctors.tabs.active },
+    { key: 'deactivated', label: t.admin.doctors.tabs.deactivated },
+    { key: 'all', label: t.admin.doctors.tabs.all },
+  ];
 
   const [selectedTab, setSelectedTab] = useState<AdminDoctorStatusFilter | null>(
     null,
@@ -201,7 +204,7 @@ export function AdminDoctorsPage() {
       updateRowInCache(response.data.doctor);
       invalidateAdminDoctors();
       showToast(
-        formatMessage(en.admin.doctors.approvedToast, {
+        formatMessage(t.admin.doctors.approvedToast, {
           name: target.full_name,
         }),
         'success',
@@ -222,7 +225,7 @@ export function AdminDoctorsPage() {
       invalidateAdminDoctors();
       setConfirmDeactivate(null);
       showToast(
-        formatMessage(en.admin.doctors.deactivatedToast, {
+        formatMessage(t.admin.doctors.deactivatedToast, {
           name: target.full_name,
         }),
         'success',
@@ -242,7 +245,7 @@ export function AdminDoctorsPage() {
       updateRowInCache(response.data.doctor);
       invalidateAdminDoctors();
       showToast(
-        formatMessage(en.admin.doctors.restoredToast, {
+        formatMessage(t.admin.doctors.restoredToast, {
           name: target.full_name,
         }),
         'success',
@@ -259,30 +262,30 @@ export function AdminDoctorsPage() {
   const pendingCount = pendingCountQuery.data ?? 0;
 
   const emptyDescriptionByTab: Record<AdminDoctorStatusFilter, string> = {
-    pending: en.admin.doctors.emptyPendingDescription,
-    active: en.admin.doctors.emptyActiveDescription,
-    deactivated: en.admin.doctors.emptyDeactivatedDescription,
-    all: en.admin.doctors.emptyAllDescription,
+    pending: t.admin.doctors.emptyPendingDescription,
+    active: t.admin.doctors.emptyActiveDescription,
+    deactivated: t.admin.doctors.emptyDeactivatedDescription,
+    all: t.admin.doctors.emptyAllDescription,
   };
 
   return (
     <div className="space-y-5">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-          {en.admin.doctors.title}
+          {t.admin.doctors.title}
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          {en.admin.doctors.subtitle}
+          {t.admin.doctors.subtitle}
         </p>
       </div>
 
       {/* Status tabs */}
       <div
         role="tablist"
-        aria-label="Doctor status filter"
+        aria-label={t.admin.doctors.title}
         className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900"
       >
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const isSelected = activeTab === tab.key;
           return (
             <button
@@ -321,7 +324,7 @@ export function AdminDoctorsPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative flex-1">
             <label htmlFor="admin-doctor-search" className="sr-only">
-              {en.admin.doctors.searchLabel}
+              {t.admin.doctors.searchLabel}
             </label>
             <Search
               className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -332,7 +335,7 @@ export function AdminDoctorsPage() {
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder={en.admin.doctors.searchPlaceholder}
+              placeholder={t.admin.doctors.searchPlaceholder}
               maxLength={100}
               className="block min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2.5 pe-10 ps-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-clinical-600 focus:ring-2 focus:ring-clinical-600/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-clinical-400"
             />
@@ -340,7 +343,7 @@ export function AdminDoctorsPage() {
               <button
                 type="button"
                 onClick={() => setSearchInput('')}
-                aria-label={en.patients.clearSearch}
+                aria-label={t.patients.clearSearch}
                 className="absolute end-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -359,7 +362,7 @@ export function AdminDoctorsPage() {
               )
             }
           >
-            {direction === 'asc' ? en.patients.sortAsc : en.patients.sortDesc}
+            {direction === 'asc' ? t.patients.sortAsc : t.patients.sortDesc}
           </Button>
         </div>
       </div>
@@ -371,7 +374,7 @@ export function AdminDoctorsPage() {
         <DoctorsListSkeleton />
       ) : doctorsQuery.isError ? (
         <ErrorState
-          title={en.admin.doctors.errorTitle}
+          title={t.admin.doctors.errorTitle}
           message={getErrorMessage(doctorsQuery.error)}
           onRetry={() => void doctorsQuery.refetch()}
           retryDisabled={cooldown.isLocked}
@@ -379,12 +382,12 @@ export function AdminDoctorsPage() {
       ) : doctors.length === 0 ? (
         <EmptyState
           icon={<Users className="h-6 w-6" aria-hidden="true" />}
-          title={en.admin.doctors.emptyTitle}
+          title={t.admin.doctors.emptyTitle}
           description={emptyDescriptionByTab[activeTab]}
           action={
             searchInput.trim() ? (
               <Button variant="secondary" onClick={() => setSearchInput('')}>
-                {en.patients.clearFilters}
+                {t.patients.clearFilters}
               </Button>
             ) : undefined
           }
@@ -396,7 +399,7 @@ export function AdminDoctorsPage() {
             doctorsQuery.isPlaceholderData ? 'opacity-70' : 'opacity-100',
           ].join(' ')}
         >
-          <ul className="space-y-3" aria-label={en.admin.doctors.title}>
+          <ul className="space-y-3" aria-label={t.admin.doctors.title}>
             {doctors.map((item) => {
               const isSelf = item.doctor_id === currentDoctor?.doctor_id;
               const isBusy = busyDoctorId === item.doctor_id;
@@ -421,17 +424,24 @@ export function AdminDoctorsPage() {
                         {item.is_admin && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-clinical-100 px-2 py-0.5 text-[11px] font-semibold text-clinical-800 dark:bg-clinical-900 dark:text-clinical-200">
                             <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                            <span>{en.nav.adminBadge}</span>
+                            <span>{t.nav.adminBadge}</span>
                           </span>
                         )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
-                        <span className="font-mono font-medium text-slate-800 dark:text-slate-200">
+                        <bdi
+                          dir="ltr"
+                          className="font-mono font-medium text-slate-800 dark:text-slate-200"
+                        >
                           {item.doctor_id}
-                        </span>
-                        <span className="break-all">{item.email}</span>
-                        {item.phone_number && <span>{item.phone_number}</span>}
+                        </bdi>
+                        <bdi dir="ltr" className="break-all">
+                          {item.email}
+                        </bdi>
+                        {item.phone_number && (
+                          <bdi dir="ltr">{item.phone_number}</bdi>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400">
@@ -439,13 +449,13 @@ export function AdminDoctorsPage() {
                           {item.has_password && (
                             <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                               <KeyRound className="h-3 w-3" aria-hidden="true" />
-                              <span>{en.admin.doctors.signInPassword}</span>
+                              <span>{t.admin.doctors.signInPassword}</span>
                             </span>
                           )}
                           {item.has_google && (
                             <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                               <Mail className="h-3 w-3" aria-hidden="true" />
-                              <span>{en.admin.doctors.signInGoogle}</span>
+                              <span>{t.admin.doctors.signInGoogle}</span>
                             </span>
                           )}
                         </span>
@@ -453,22 +463,22 @@ export function AdminDoctorsPage() {
                         <span>
                           {formatMessage(
                             item.clinical_updates_count === 1
-                              ? en.admin.doctors.updatesCountSingle
-                              : en.admin.doctors.updatesCount,
+                              ? t.admin.doctors.updatesCountSingle
+                              : t.admin.doctors.updatesCount,
                             { count: item.clinical_updates_count },
                           )}
                         </span>
 
                         <span>
-                          {en.admin.doctors.createdLabel}:{' '}
+                          {t.admin.doctors.createdLabel}:{' '}
                           {formatHospitalDateTime(item.created_at)}
                         </span>
 
                         <span>
-                          {en.admin.doctors.lastLoginLabel}:{' '}
+                          {t.admin.doctors.lastLoginLabel}:{' '}
                           {item.last_login_at
                             ? formatHospitalDateTime(item.last_login_at)
-                            : en.admin.doctors.never}
+                            : t.admin.doctors.never}
                         </span>
                       </div>
                     </div>
@@ -481,7 +491,7 @@ export function AdminDoctorsPage() {
                         onClick={() => setDetailDoctorId(item.doctor_id)}
                         leftIcon={<Eye className="h-4 w-4" aria-hidden="true" />}
                       >
-                        {en.admin.doctors.viewDetails}
+                        {t.admin.doctors.viewDetails}
                       </Button>
 
                       {item.status === 'pending' && (
@@ -489,11 +499,11 @@ export function AdminDoctorsPage() {
                           size="sm"
                           onClick={() => void handleApprove(item)}
                           isLoading={isBusy}
-                          loadingText={en.admin.doctors.approvingAction}
+                          loadingText={t.admin.doctors.approvingAction}
                           disabled={cooldown.isLocked}
                           leftIcon={<Check className="h-4 w-4" aria-hidden="true" />}
                         >
-                          {en.admin.doctors.approveAction}
+                          {t.admin.doctors.approveAction}
                         </Button>
                       )}
 
@@ -505,12 +515,12 @@ export function AdminDoctorsPage() {
                           disabled={isSelf || isBusy || cooldown.isLocked}
                           title={
                             isSelf
-                              ? en.admin.doctors.cannotDeactivateSelfHint
+                              ? t.admin.doctors.cannotDeactivateSelfHint
                               : undefined
                           }
                           leftIcon={<UserX className="h-4 w-4" aria-hidden="true" />}
                         >
-                          {en.admin.doctors.deactivateAction}
+                          {t.admin.doctors.deactivateAction}
                         </Button>
                       )}
 
@@ -520,11 +530,11 @@ export function AdminDoctorsPage() {
                           size="sm"
                           onClick={() => void handleRestore(item)}
                           isLoading={isBusy}
-                          loadingText={en.admin.doctors.restoringAction}
+                          loadingText={t.admin.doctors.restoringAction}
                           disabled={cooldown.isLocked}
                           leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
                         >
-                          {en.admin.doctors.restoreAction}
+                          {t.admin.doctors.restoreAction}
                         </Button>
                       )}
                     </div>
@@ -542,8 +552,8 @@ export function AdminDoctorsPage() {
               <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
                 {formatMessage(
                   meta.total === 1
-                    ? en.admin.doctors.paginationSummarySingle
-                    : en.admin.doctors.paginationSummary,
+                    ? t.admin.doctors.paginationSummarySingle
+                    : t.admin.doctors.paginationSummary,
                   {
                     page: meta.current_page,
                     lastPage: meta.last_page,
@@ -557,9 +567,14 @@ export function AdminDoctorsPage() {
                   size="sm"
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={meta.current_page <= 1 || doctorsQuery.isFetching}
-                  leftIcon={<ChevronLeft className="h-4 w-4" aria-hidden="true" />}
+                  leftIcon={
+                    <ChevronLeft
+                      className="h-4 w-4 rtl:rotate-180"
+                      aria-hidden="true"
+                    />
+                  }
                 >
-                  {en.patients.previousPage}
+                  {t.patients.previousPage}
                 </Button>
                 <Button
                   variant="secondary"
@@ -569,8 +584,11 @@ export function AdminDoctorsPage() {
                     meta.current_page >= meta.last_page || doctorsQuery.isFetching
                   }
                 >
-                  <span>{en.patients.nextPage}</span>
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  <span>{t.patients.nextPage}</span>
+                  <ChevronRight
+                    className="h-4 w-4 rtl:rotate-180"
+                    aria-hidden="true"
+                  />
                 </Button>
               </div>
             </nav>
@@ -593,10 +611,10 @@ export function AdminDoctorsPage() {
       <Modal
         open={Boolean(confirmDeactivate)}
         onClose={() => setConfirmDeactivate(null)}
-        title={en.admin.doctors.deactivateConfirmTitle}
+        title={t.admin.doctors.deactivateConfirmTitle}
         description={
           confirmDeactivate
-            ? formatMessage(en.admin.doctors.deactivateConfirmDescription, {
+            ? formatMessage(t.admin.doctors.deactivateConfirmDescription, {
                 name: confirmDeactivate.full_name,
                 doctorId: confirmDeactivate.doctor_id,
               })
@@ -614,7 +632,7 @@ export function AdminDoctorsPage() {
               confirmDeactivate && busyDoctorId === confirmDeactivate.doctor_id,
             )}
           >
-            {en.app.cancel}
+            {t.app.cancel}
           </Button>
           <Button
             variant="danger"
@@ -622,9 +640,9 @@ export function AdminDoctorsPage() {
             isLoading={Boolean(
               confirmDeactivate && busyDoctorId === confirmDeactivate.doctor_id,
             )}
-            loadingText={en.admin.doctors.deactivatingAction}
+            loadingText={t.admin.doctors.deactivatingAction}
           >
-            {en.admin.doctors.deactivateConfirmAction}
+            {t.admin.doctors.deactivateConfirmAction}
           </Button>
         </div>
       </Modal>

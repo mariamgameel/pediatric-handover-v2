@@ -5,6 +5,7 @@ import { render, type RenderOptions } from '@testing-library/react';
 import { AppRoutes } from '@/app/router';
 import { ToastProvider } from '@/components/ToastProvider';
 import { AuthProvider } from '@/features/auth/AuthContext';
+import { I18nProvider } from '@/i18n/I18nContext';
 
 export interface RenderAppOptions extends Omit<RenderOptions, 'wrapper'> {
   initialEntries?: string[];
@@ -36,13 +37,15 @@ export function renderApp(
   } = options;
 
   const result = render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={initialEntries}>
-        <ToastProvider>
-          <AuthProvider>{ui}</AuthProvider>
-        </ToastProvider>
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <I18nProvider>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={initialEntries}>
+          <ToastProvider>
+            <AuthProvider>{ui}</AuthProvider>
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nProvider>,
     renderOptions,
   );
 

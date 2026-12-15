@@ -7,6 +7,8 @@ export const queryKeys = {
     all: ['patients'] as const,
     list: (params: Record<string, unknown>) => ['patients', 'list', params] as const,
     detail: (patientId: string) => ['patients', 'detail', patientId] as const,
+    statusHistory: (patientId: string) =>
+      ['patients', 'status-history', patientId] as const,
   },
   updates: {
     all: ['updates'] as const,
@@ -29,5 +31,10 @@ export const queryKeys = {
   },
   adminPatients: {
     all: ['admin', 'patients'] as const,
+  },
+  adminAuditLogs: {
+    all: ['admin', 'audit-logs'] as const,
+    list: (params: Record<string, unknown>) =>
+      ['admin', 'audit-logs', 'list', params] as const,
   },
 } as const;

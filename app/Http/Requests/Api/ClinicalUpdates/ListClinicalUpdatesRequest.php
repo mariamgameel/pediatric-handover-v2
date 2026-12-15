@@ -23,6 +23,18 @@ class ListClinicalUpdatesRequest extends FormRequest
         return $doctor !== null && Gate::forUser($doctor)->allows('viewAny', ClinicalUpdate::class);
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('urgent_only')) {
+            $raw = $this->query('urgent_only');
+            if ($raw === 'true' || $raw === '1' || $raw === true) {
+                $this->merge(['urgent_only' => true]);
+            } elseif ($raw === 'false' || $raw === '0' || $raw === false || $raw === '') {
+                $this->merge(['urgent_only' => false]);
+            }
+        }
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *
@@ -37,6 +49,7 @@ class ListClinicalUpdatesRequest extends FormRequest
             'per_page' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:50'],
             'cursor' => ['sometimes', 'nullable', 'string', 'max:512'],
             'since' => ['sometimes', 'nullable', 'date'],
+            'urgent_only' => ['sometimes', 'nullable', 'boolean'],
             'doctor_id' => [
                 'sometimes',
                 'nullable',

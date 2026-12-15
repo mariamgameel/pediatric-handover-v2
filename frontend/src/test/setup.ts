@@ -12,6 +12,8 @@ afterEach(() => {
   server.resetHandlers();
   window.sessionStorage.clear();
   window.localStorage.clear();
+  document.documentElement.lang = 'en';
+  document.documentElement.dir = 'ltr';
 });
 
 afterAll(() => {

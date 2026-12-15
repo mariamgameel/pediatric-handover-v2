@@ -37,7 +37,26 @@ class ClinicalUpdate extends Model
         'doctor_id',
         'content',
         'corrects_update_id',
+        'is_urgent',
+        'urgency_reason',
     ];
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'is_urgent' => false,
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_urgent' => 'boolean',
+        ];
+    }
 
     /**
      * Get the columns that should receive a unique identifier.
@@ -90,5 +109,13 @@ class ClinicalUpdate extends Model
     public function corrections(): HasMany
     {
         return $this->hasMany(self::class, 'corrects_update_id', 'update_id');
+    }
+
+    /**
+     * @return HasMany<ClinicalObservation, $this>
+     */
+    public function observations(): HasMany
+    {
+        return $this->hasMany(ClinicalObservation::class, 'update_id', 'update_id');
     }
 }

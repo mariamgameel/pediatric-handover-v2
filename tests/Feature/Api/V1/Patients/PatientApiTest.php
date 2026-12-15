@@ -343,7 +343,19 @@ class PatientApiTest extends TestCase
 
         $patientData = $response->json('data.patient');
         $this->assertSame(
-            ['patient_id', 'full_name', 'date_of_birth', 'gender', 'created_at', 'updated_at'],
+            [
+                'patient_id',
+                'full_name',
+                'date_of_birth',
+                'gender',
+                'status',
+                'admitted_at',
+                'status_changed_at',
+                'transfer_destination',
+                'status_note',
+                'created_at',
+                'updated_at',
+            ],
             array_keys($patientData)
         );
     }

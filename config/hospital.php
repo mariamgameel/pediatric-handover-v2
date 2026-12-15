@@ -33,6 +33,64 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Patient Admission Statuses
+    |--------------------------------------------------------------------------
+    */
+    'patient_statuses' => [
+        'admitted',
+        'transferred',
+        'discharged',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Structured Clinical Observation Catalog
+    |--------------------------------------------------------------------------
+    |
+    | Conservative pediatric validation ranges and explicit canonical units.
+    | Values are never silently converted; clinicians must provide a supported unit.
+    |
+    */
+    'observation_types' => [
+        'temperature' => [
+            'unit' => '°C',
+            'min' => 30.0,
+            'max' => 45.0,
+        ],
+        'heart_rate' => [
+            'unit' => 'bpm',
+            'min' => 20.0,
+            'max' => 300.0,
+        ],
+        'respiratory_rate' => [
+            'unit' => 'breaths/min',
+            'min' => 5.0,
+            'max' => 120.0,
+        ],
+        'oxygen_saturation' => [
+            'unit' => '%',
+            'min' => 50.0,
+            'max' => 100.0,
+        ],
+        'blood_pressure_systolic' => [
+            'unit' => 'mmHg',
+            'min' => 30.0,
+            'max' => 250.0,
+        ],
+        'blood_pressure_diastolic' => [
+            'unit' => 'mmHg',
+            'min' => 15.0,
+            'max' => 180.0,
+        ],
+        'weight' => [
+            'unit' => 'kg',
+            'min' => 0.2,
+            'max' => 200.0,
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Initial Administrator Credentials
     |--------------------------------------------------------------------------
     |

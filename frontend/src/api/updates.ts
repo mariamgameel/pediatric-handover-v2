@@ -1,6 +1,7 @@
 import { apiRequest } from './client';
 import type {
   ApiResponseResult,
+  ClinicalObservationInput,
   ClinicalUpdate,
   CursorPaginationMeta,
   RecentClinicalUpdate,
@@ -11,6 +12,7 @@ export interface ListClinicalUpdatesParams {
   cursor?: string | null;
   since?: string;
   doctor_id?: string;
+  urgent_only?: boolean;
 }
 
 export interface ClinicalUpdateDetailResponseData {
@@ -18,8 +20,11 @@ export interface ClinicalUpdateDetailResponseData {
 }
 
 export interface CreateClinicalUpdatePayload {
-  content: string;
+  content: string | null;
   corrects_update_id?: string;
+  is_urgent?: boolean;
+  urgency_reason?: string | null;
+  observations?: ClinicalObservationInput[];
 }
 
 export function listPatientUpdates(
@@ -36,6 +41,7 @@ export function listPatientUpdates(
         cursor: params.cursor ?? undefined,
         since: params.since || undefined,
         doctor_id: params.doctor_id?.trim() || undefined,
+        urgent_only: params.urgent_only ? true : undefined,
       },
       signal,
     },
@@ -55,6 +61,7 @@ export function listRecentUpdates(
         cursor: params.cursor ?? undefined,
         since: params.since || undefined,
         doctor_id: params.doctor_id?.trim() || undefined,
+        urgent_only: params.urgent_only ? true : undefined,
       },
       signal,
     },
@@ -79,12 +86,22 @@ export function createClinicalUpdate(
   payload: CreateClinicalUpdatePayload,
   idempotencyKey: string,
 ): Promise<ApiResponseResult<ClinicalUpdateDetailResponseData>> {
-  const body: CreateClinicalUpdatePayload = {
+  const body: Record<string, unknown> = {
     content: payload.content,
-    ...(payload.corrects_update_id
-      ? { corrects_update_id: payload.corrects_update_id }
-      : {}),
   };
+
+  if (payload.corrects_update_id) {
+    body.corrects_update_id = payload.corrects_update_id;
+  }
+
+  if (payload.is_urgent) {
+    body.is_urgent = true;
+    body.urgency_reason = payload.urgency_reason ?? '';
+  }
+
+  if (payload.observations && payload.observations.length > 0) {
+    body.observations = payload.observations;
+  }
 
   return apiRequest<ClinicalUpdateDetailResponseData>(
     `/patients/${encodeURIComponent(patientId)}/updates`,

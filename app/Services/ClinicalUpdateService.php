@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Exceptions\IdempotencyKeyConflictException;
+use App\Models\ClinicalObservation;
 use App\Models\ClinicalUpdate;
 use App\Models\Doctor;
 use App\Models\Patient;
@@ -19,9 +20,9 @@ use Illuminate\Validation\ValidationException;
 class ClinicalUpdateService
 {
     /**
-     * Create a new clinical update or replay an idempotent request.
+     * Create a new clinical update (with optional observations and urgency marker) or replay an idempotent request.
      *
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      * @return array{update: ClinicalUpdate, replayed: bool}
      *
      * @throws ValidationException
@@ -32,20 +33,28 @@ class ClinicalUpdateService
         return DB::transaction(function () use ($author, $patientId, $data, $idempotencyKey): array {
             $patient = Patient::where('patient_id', $patientId)->firstOrFail();
 
-            $content = (string) $data['content'];
+            $content = isset($data['content']) && is_string($data['content']) && trim($data['content']) !== ''
+                ? trim($data['content'])
+                : null;
             $correctsUpdateId = ! empty($data['corrects_update_id']) ? (string) $data['corrects_update_id'] : null;
+            $isUrgent = (bool) ($data['is_urgent'] ?? false);
+            $urgencyReason = $isUrgent && isset($data['urgency_reason']) && trim((string) $data['urgency_reason']) !== ''
+                ? trim((string) $data['urgency_reason'])
+                : null;
+
+            /** @var list<array{type: string, value: numeric-string|int|float, unit: string, observed_at?: string|null}> $incomingObservations */
+            $incomingObservations = isset($data['observations']) && is_array($data['observations'])
+                ? array_values($data['observations'])
+                : [];
 
             if ($idempotencyKey !== null) {
-                $existing = ClinicalUpdate::where('doctor_id', $author->doctor_id)
+                $existing = ClinicalUpdate::with(['doctor' => fn ($q) => $q->withTrashed(), 'observations'])
+                    ->where('doctor_id', $author->doctor_id)
                     ->where('idempotency_key', $idempotencyKey)
                     ->first();
 
                 if ($existing !== null) {
-                    $samePatient = $existing->patient_id === $patient->patient_id;
-                    $sameContent = $existing->content === $content;
-                    $sameCorrects = $existing->corrects_update_id === $correctsUpdateId;
-
-                    if ($samePatient && $sameContent && $sameCorrects) {
+                    if ($this->payloadMatchesExisting($existing, $patient->patient_id, $content, $correctsUpdateId, $isUrgent, $urgencyReason, $incomingObservations)) {
                         return ['update' => $existing, 'replayed' => true];
                     }
 
@@ -78,29 +87,52 @@ class ClinicalUpdateService
             }
 
             try {
+                $now = now()->utc();
+
                 $update = new ClinicalUpdate();
                 $update->patient_id = $patient->patient_id;
                 $update->doctor_id = $author->doctor_id;
                 $update->content = $content;
                 $update->corrects_update_id = $correctsUpdateId;
+                $update->is_urgent = $isUrgent;
+                $update->urgency_reason = $urgencyReason;
                 $update->idempotency_key = $idempotencyKey;
-                $update->created_at = now();
-                $update->updated_at = now();
+                $update->created_at = $now;
+                $update->updated_at = $now;
                 $update->save();
+
+                foreach ($incomingObservations as $obs) {
+                    $observedAt = ! empty($obs['observed_at'])
+                        ? Carbon::parse((string) $obs['observed_at'])->utc()
+                        : $now;
+
+                    ClinicalObservation::create([
+                        'update_id' => $update->update_id,
+                        'patient_id' => $patient->patient_id,
+                        'doctor_id' => $author->doctor_id,
+                        'type' => strtolower(trim((string) $obs['type'])),
+                        'value' => number_format((float) $obs['value'], 2, '.', ''),
+                        'unit' => trim((string) $obs['unit']),
+                        'observed_at' => $observedAt,
+                        'created_at' => $now,
+                    ]);
+                }
+
+                $update->load([
+                    'doctor' => fn ($q) => $q->withTrashed(),
+                    'observations' => fn ($q) => $q->orderBy('observation_id', 'asc'),
+                ]);
 
                 return ['update' => $update, 'replayed' => false];
             } catch (QueryException $e) {
                 if ($idempotencyKey !== null && DatabaseErrors::isUniqueConstraintViolation($e)) {
-                    $existing = ClinicalUpdate::where('doctor_id', $author->doctor_id)
+                    $existing = ClinicalUpdate::with(['doctor' => fn ($q) => $q->withTrashed(), 'observations'])
+                        ->where('doctor_id', $author->doctor_id)
                         ->where('idempotency_key', $idempotencyKey)
                         ->first();
 
                     if ($existing !== null) {
-                        $samePatient = $existing->patient_id === $patient->patient_id;
-                        $sameContent = $existing->content === $content;
-                        $sameCorrects = $existing->corrects_update_id === $correctsUpdateId;
-
-                        if ($samePatient && $sameContent && $sameCorrects) {
+                        if ($this->payloadMatchesExisting($existing, $patient->patient_id, $content, $correctsUpdateId, $isUrgent, $urgencyReason, $incomingObservations)) {
                             return ['update' => $existing, 'replayed' => true];
                         }
 
@@ -116,7 +148,7 @@ class ClinicalUpdateService
     /**
      * Get cursor-paginated updates for a patient.
      *
-     * @param array<string, mixed> $filters
+     * @param  array<string, mixed>  $filters
      * @return CursorPaginator<ClinicalUpdate>
      */
     public function paginateForPatient(string $patientId, array $filters): CursorPaginator
@@ -125,7 +157,10 @@ class ClinicalUpdateService
 
         $query = ClinicalUpdate::query()
             ->where('patient_id', $patient->patient_id)
-            ->with(['doctor' => fn ($q) => $q->withTrashed()])
+            ->with([
+                'doctor' => fn ($q) => $q->withTrashed(),
+                'observations' => fn ($q) => $q->orderBy('observation_id', 'asc'),
+            ])
             ->withCount('corrections');
 
         if (! empty($filters['since'])) {
@@ -135,6 +170,10 @@ class ClinicalUpdateService
 
         if (! empty($filters['doctor_id'])) {
             $query->where('doctor_id', (string) $filters['doctor_id']);
+        }
+
+        if (! empty($filters['urgent_only'])) {
+            $query->where('is_urgent', true);
         }
 
         $query->orderBy('created_at', 'desc')->orderBy('update_id', 'desc');
@@ -147,7 +186,7 @@ class ClinicalUpdateService
     /**
      * Get cursor-paginated recent updates across all patients for shift handover.
      *
-     * @param array<string, mixed> $filters
+     * @param  array<string, mixed>  $filters
      * @return CursorPaginator<ClinicalUpdate>
      */
     public function paginateRecent(array $filters): CursorPaginator
@@ -156,6 +195,7 @@ class ClinicalUpdateService
             ->with([
                 'doctor' => fn ($q) => $q->withTrashed(),
                 'patient',
+                'observations' => fn ($q) => $q->orderBy('observation_id', 'asc'),
             ])
             ->withCount('corrections');
 
@@ -166,6 +206,10 @@ class ClinicalUpdateService
 
         if (! empty($filters['doctor_id'])) {
             $query->where('doctor_id', (string) $filters['doctor_id']);
+        }
+
+        if (! empty($filters['urgent_only'])) {
+            $query->where('is_urgent', true);
         }
 
         $query->orderBy('created_at', 'desc')->orderBy('update_id', 'desc');
@@ -182,7 +226,69 @@ class ClinicalUpdateService
     {
         return ClinicalUpdate::with([
             'doctor' => fn ($q) => $q->withTrashed(),
-            'corrections' => fn ($q) => $q->with(['doctor' => fn ($dq) => $dq->withTrashed()])->orderBy('created_at', 'asc'),
+            'observations' => fn ($q) => $q->orderBy('observation_id', 'asc'),
+            'corrections' => fn ($q) => $q->with([
+                'doctor' => fn ($dq) => $dq->withTrashed(),
+                'observations' => fn ($oq) => $oq->orderBy('observation_id', 'asc'),
+            ])->orderBy('created_at', 'asc'),
         ])->where('update_id', $updateId)->firstOrFail();
+    }
+
+    /**
+     * Verify whether an incoming create payload matches an existing idempotent clinical update,
+     * including urgency markers and structured observations.
+     *
+     * @param  list<array<string, mixed>>  $incomingObservations
+     */
+    private function payloadMatchesExisting(
+        ClinicalUpdate $existing,
+        string $patientId,
+        ?string $content,
+        ?string $correctsUpdateId,
+        bool $isUrgent,
+        ?string $urgencyReason,
+        array $incomingObservations,
+    ): bool {
+        if (
+            $existing->patient_id !== $patientId
+            || $existing->content !== $content
+            || $existing->corrects_update_id !== $correctsUpdateId
+            || (bool) $existing->is_urgent !== $isUrgent
+            || $existing->urgency_reason !== $urgencyReason
+        ) {
+            return false;
+        }
+
+        $existingObs = $existing->observations->sortBy('observation_id')->values();
+        if ($existingObs->count() !== count($incomingObservations)) {
+            return false;
+        }
+
+        foreach ($incomingObservations as $idx => $obs) {
+            /** @var ClinicalObservation $saved */
+            $saved = $existingObs[$idx];
+            $incomingType = strtolower(trim((string) ($obs['type'] ?? '')));
+            $incomingValue = number_format((float) ($obs['value'] ?? 0), 2, '.', '');
+            $incomingUnit = trim((string) ($obs['unit'] ?? ''));
+
+            if (
+                $saved->type !== $incomingType
+                || number_format((float) $saved->value, 2, '.', '') !== $incomingValue
+                || $saved->unit !== $incomingUnit
+            ) {
+                return false;
+            }
+
+            if (! empty($obs['observed_at'])) {
+                $incomingObservedAt = Carbon::parse((string) $obs['observed_at'])->utc();
+                if ($saved->observed_at === null || ! $saved->observed_at->equalTo($incomingObservedAt)) {
+                    return false;
+                }
+            } elseif ($saved->observed_at !== null && $existing->created_at !== null && ! $saved->observed_at->equalTo($existing->created_at)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

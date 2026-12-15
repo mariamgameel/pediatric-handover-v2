@@ -1,11 +1,20 @@
 import { apiRequest } from './client';
-import type { ApiResponseResult, Gender, Patient } from './types';
+import type {
+  ApiResponseResult,
+  Gender,
+  Patient,
+  PatientAdmissionStatus,
+} from './types';
 
 export interface CreatePatientPayload {
   patient_id: string;
   full_name: string;
   date_of_birth: string;
   gender: Gender;
+  status?: PatientAdmissionStatus;
+  admitted_at?: string | null;
+  transfer_destination?: string | null;
+  status_note?: string | null;
 }
 
 export interface UpdatePatientPayload {
@@ -28,6 +37,12 @@ export function createPatient(
       full_name: payload.full_name,
       date_of_birth: payload.date_of_birth,
       gender: payload.gender,
+      ...(payload.status ? { status: payload.status } : {}),
+      ...(payload.admitted_at ? { admitted_at: payload.admitted_at } : {}),
+      ...(payload.transfer_destination
+        ? { transfer_destination: payload.transfer_destination }
+        : {}),
+      ...(payload.status_note ? { status_note: payload.status_note } : {}),
     },
   });
 }

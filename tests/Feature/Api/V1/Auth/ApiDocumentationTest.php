@@ -140,14 +140,23 @@ class ApiDocumentationTest extends TestCase
             'AdminDoctorResource',
             'DoctorDirectoryResource',
             'PatientResource',
+            'PatientStatusEventResource',
+            'ClinicalObservationResource',
             'ClinicalUpdateResource',
             'RecentClinicalUpdateResource',
+            'AuditLogResource',
             'PageMeta',
             'CursorMeta',
             'ErrorEnvelope',
         ] as $schemaName) {
             $this->assertArrayHasKey($schemaName, $schemas, "Missing OpenAPI schema: {$schemaName}");
         }
+
+        // New endpoints documented
+        $this->assertArrayHasKey('/patients/{patient_id}/status', $data['paths']);
+        $this->assertArrayHasKey('/patients/{patient_id}/status-history', $data['paths']);
+        $this->assertArrayHasKey('/admin/audit-logs', $data['paths']);
+        $this->assertArrayHasKey('/admin/audit-logs/export', $data['paths']);
 
         // DoctorResource exposes has_password
         $this->assertArrayHasKey('has_password', $schemas['DoctorResource']['properties']);

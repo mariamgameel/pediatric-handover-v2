@@ -5,7 +5,7 @@ import {
   type ReactNode,
 } from 'react';
 import { X } from 'lucide-react';
-import { en } from '@/i18n/en';
+import { useI18n } from '@/i18n/I18nContext';
 
 export interface ModalProps {
   open: boolean;
@@ -37,6 +37,7 @@ export function Modal({
   preventClose = false,
   maxWidthClass = 'max-w-lg',
 }: ModalProps) {
+  const { t } = useI18n();
   const titleId = useId();
   const descId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -170,7 +171,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             disabled={preventClose}
-            aria-label={en.app.close}
+            aria-label={t.app.close}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
             <X className="h-5 w-5" aria-hidden="true" />

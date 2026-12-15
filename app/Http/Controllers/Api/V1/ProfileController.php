@@ -12,14 +12,18 @@ use App\Http\Requests\Api\Profile\LinkGoogleRequest;
 use App\Http\Requests\Api\Profile\UpdateProfileRequest;
 use App\Http\Resources\DoctorResource;
 use App\Models\Doctor;
+use App\Services\AuditService;
 use App\Services\ProfileService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 
 class ProfileController extends Controller
 {
+    public function __construct(
+        protected AuditService $auditService,
+    ) {
+    }
     /**
      * Update doctor profile.
      *
@@ -68,10 +72,13 @@ class ProfileController extends Controller
         $updatedDoctor = $profileService->updateProfile($doctor, $request->validated());
 
         if ($updatedDoctor->email !== $previousEmail) {
-            Log::channel('audit')->info('profile.email.changed', [
-                'doctor_id' => $updatedDoctor->doctor_id,
-                'ip' => $request->ip(),
-            ]);
+            $this->auditService->record(
+                event: 'profile.email.changed',
+                actorDoctorId: $updatedDoctor->doctor_id,
+                targetType: 'doctor',
+                targetId: $updatedDoctor->doctor_id,
+                ipAddress: $request->ip(),
+            );
         }
 
         return ApiResponse::success([
@@ -139,10 +146,14 @@ class ProfileController extends Controller
                 503
             );
         } catch (InvalidArgumentException $e) {
-            Log::channel('audit')->warning('profile.google.invalid_token', [
-                'doctor_id' => $request->user()?->doctor_id,
-                'ip' => $request->ip(),
-            ]);
+            $this->auditService->record(
+                event: 'profile.google.invalid_token',
+                actorDoctorId: $request->user()?->doctor_id,
+                targetType: 'doctor',
+                targetId: $request->user()?->doctor_id,
+                ipAddress: $request->ip(),
+                level: 'warning',
+            );
 
             return ApiResponse::error($e->getMessage(), 'invalid_token', 401);
         }
@@ -156,10 +167,13 @@ class ProfileController extends Controller
             $payload
         );
 
-        Log::channel('audit')->info('profile.google.linked', [
-            'doctor_id' => $updatedDoctor->doctor_id,
-            'ip' => $request->ip(),
-        ]);
+        $this->auditService->record(
+            event: 'profile.google.linked',
+            actorDoctorId: $updatedDoctor->doctor_id,
+            targetType: 'doctor',
+            targetId: $updatedDoctor->doctor_id,
+            ipAddress: $request->ip(),
+        );
 
         return ApiResponse::success([
             'doctor' => new DoctorResource($updatedDoctor),
@@ -209,10 +223,13 @@ class ProfileController extends Controller
             (string) $validated['password']
         );
 
-        Log::channel('audit')->info('profile.password.changed', [
-            'doctor_id' => $doctor->doctor_id,
-            'ip' => $request->ip(),
-        ]);
+        $this->auditService->record(
+            event: 'profile.password.changed',
+            actorDoctorId: $doctor->doctor_id,
+            targetType: 'doctor',
+            targetId: $doctor->doctor_id,
+            ipAddress: $request->ip(),
+        );
 
         return ApiResponse::success(null, 'Password changed successfully.');
     }

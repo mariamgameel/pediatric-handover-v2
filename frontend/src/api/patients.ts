@@ -4,11 +4,14 @@ import type {
   Gender,
   PagePaginationMeta,
   Patient,
+  PatientAdmissionStatus,
+  PatientStatusEvent,
 } from './types';
 
 export interface ListPatientsParams {
   search?: string;
   gender?: Gender | '';
+  status?: PatientAdmissionStatus | '';
   direction?: 'asc' | 'desc';
   per_page?: number;
   page?: number;
@@ -16,6 +19,18 @@ export interface ListPatientsParams {
 
 export interface PatientDetailResponseData {
   patient: Patient;
+}
+
+export interface ChangePatientStatusPayload {
+  status: PatientAdmissionStatus;
+  effective_at?: string | null;
+  transfer_destination?: string | null;
+  status_note?: string | null;
+}
+
+export interface ChangePatientStatusResponseData {
+  patient: Patient;
+  event: PatientStatusEvent;
 }
 
 export function listPatients(
@@ -27,6 +42,7 @@ export function listPatients(
     query: {
       search: params.search?.trim() || undefined,
       gender: params.gender || undefined,
+      status: params.status || undefined,
       direction: params.direction,
       per_page: params.per_page,
       page: params.page,
@@ -41,6 +57,41 @@ export function getPatient(
 ): Promise<ApiResponseResult<PatientDetailResponseData>> {
   return apiRequest<PatientDetailResponseData>(
     `/patients/${encodeURIComponent(patientId)}`,
+    {
+      method: 'GET',
+      signal,
+    },
+  );
+}
+
+export function changePatientStatus(
+  patientId: string,
+  payload: ChangePatientStatusPayload,
+): Promise<ApiResponseResult<ChangePatientStatusResponseData>> {
+  return apiRequest<ChangePatientStatusResponseData>(
+    `/patients/${encodeURIComponent(patientId)}/status`,
+    {
+      method: 'POST',
+      body: {
+        status: payload.status,
+        ...(payload.effective_at ? { effective_at: payload.effective_at } : {}),
+        ...(payload.transfer_destination !== undefined
+          ? { transfer_destination: payload.transfer_destination }
+          : {}),
+        ...(payload.status_note !== undefined
+          ? { status_note: payload.status_note }
+          : {}),
+      },
+    },
+  );
+}
+
+export function getPatientStatusHistory(
+  patientId: string,
+  signal?: AbortSignal,
+): Promise<ApiResponseResult<PatientStatusEvent[]>> {
+  return apiRequest<PatientStatusEvent[]>(
+    `/patients/${encodeURIComponent(patientId)}/status-history`,
     {
       method: 'GET',
       signal,

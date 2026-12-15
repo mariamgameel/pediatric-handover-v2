@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Requests\Api\ClinicalUpdates;
 
 use App\Models\ClinicalUpdate;
+use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Throwable;
 
 class StoreClinicalUpdateRequest extends FormRequest
 {
@@ -26,23 +29,65 @@ class StoreClinicalUpdateRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
+        $updates = [];
+
         if ($this->has('content') && is_string($this->input('content'))) {
-            $this->merge([
-                'content' => trim($this->input('content')),
-            ]);
+            $trimmed = trim($this->input('content'));
+            $updates['content'] = $trimmed !== '' ? $trimmed : null;
+        }
+
+        if ($this->has('urgency_reason') && is_string($this->input('urgency_reason'))) {
+            $trimmed = trim($this->input('urgency_reason'));
+            $updates['urgency_reason'] = $trimmed !== '' ? $trimmed : null;
+        }
+
+        if ($this->has('observations') && is_array($this->input('observations'))) {
+            $normalizedObservations = [];
+            foreach ($this->input('observations') as $obs) {
+                if (! is_array($obs)) {
+                    $normalizedObservations[] = $obs;
+                    continue;
+                }
+                if (isset($obs['type']) && is_string($obs['type'])) {
+                    $obs['type'] = strtolower(trim($obs['type']));
+                }
+                if (isset($obs['unit']) && is_string($obs['unit'])) {
+                    $obs['unit'] = trim($obs['unit']);
+                }
+                if (isset($obs['observed_at']) && is_string($obs['observed_at']) && trim($obs['observed_at']) === '') {
+                    $obs['observed_at'] = null;
+                }
+                $normalizedObservations[] = $obs;
+            }
+            $updates['observations'] = $normalizedObservations;
+        }
+
+        if ($updates !== []) {
+            $this->merge($updates);
         }
     }
 
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, mixed>
      */
     public function rules(): array
     {
+        /** @var array<string, array{unit: string, min: float, max: float}> $catalog */
+        $catalog = config('hospital.observation_types', []);
+        $allowedTypes = array_keys($catalog);
+
         return [
-            'content' => ['required', 'string', 'max:5000'],
+            'content' => ['nullable', 'string', 'max:5000'],
             'corrects_update_id' => ['sometimes', 'nullable', 'string', 'ulid'],
+            'is_urgent' => ['sometimes', 'boolean'],
+            'urgency_reason' => ['nullable', 'string', 'max:500'],
+            'observations' => ['sometimes', 'nullable', 'array', 'max:20'],
+            'observations.*.type' => ['required', 'string', Rule::in($allowedTypes)],
+            'observations.*.value' => ['required', 'numeric'],
+            'observations.*.unit' => ['required', 'string', 'max:24'],
+            'observations.*.observed_at' => ['sometimes', 'nullable', 'date'],
             'doctor_id' => ['prohibited'],
             'update_id' => ['prohibited'],
             'patient_id' => ['prohibited'],
@@ -67,6 +112,99 @@ class StoreClinicalUpdateRequest extends FormRequest
                     );
                 }
             }
+
+            $content = $this->input('content');
+            $hasContent = is_string($content) && trim($content) !== '';
+            $observations = $this->input('observations');
+            $hasObservations = is_array($observations) && count($observations) > 0;
+
+            if (! $hasContent && ! $hasObservations) {
+                $validator->errors()->add(
+                    'content',
+                    'The content field is required when no clinical observations are provided.'
+                );
+            }
+
+            $isUrgent = filter_var($this->input('is_urgent', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === true;
+            $urgencyReason = $this->input('urgency_reason');
+            $hasUrgencyReason = is_string($urgencyReason) && trim($urgencyReason) !== '';
+
+            if ($isUrgent) {
+                if (! $hasUrgencyReason) {
+                    $validator->errors()->add(
+                        'urgency_reason',
+                        'An urgency reason is required when flagging an update for prompt attention.'
+                    );
+                } elseif (mb_strlen(trim($urgencyReason)) < 3) {
+                    $validator->errors()->add(
+                        'urgency_reason',
+                        'The urgency reason must be at least 3 characters.'
+                    );
+                }
+            } elseif ($hasUrgencyReason) {
+                $validator->errors()->add(
+                    'urgency_reason',
+                    'An urgency reason may only be provided when the update is flagged as urgent.'
+                );
+            }
+
+            if ($hasObservations) {
+                /** @var array<string, array{unit: string, min: float, max: float}> $catalog */
+                $catalog = config('hospital.observation_types', []);
+
+                foreach ($observations as $index => $obs) {
+                    if (! is_array($obs)) {
+                        continue;
+                    }
+
+                    $type = isset($obs['type']) && is_string($obs['type']) ? $obs['type'] : null;
+                    if ($type === null || ! isset($catalog[$type])) {
+                        continue;
+                    }
+
+                    $spec = $catalog[$type];
+
+                    if (isset($obs['unit']) && is_string($obs['unit']) && $obs['unit'] !== $spec['unit']) {
+                        $validator->errors()->add(
+                            "observations.{$index}.unit",
+                            "The unit for {$type} must be {$spec['unit']}."
+                        );
+                    }
+
+                    if (isset($obs['value']) && is_numeric($obs['value'])) {
+                        $numericVal = (float) $obs['value'];
+                        if ($numericVal < (float) $spec['min'] || $numericVal > (float) $spec['max']) {
+                            $validator->errors()->add(
+                                "observations.{$index}.value",
+                                "The value for {$type} must be between {$spec['min']} and {$spec['max']} {$spec['unit']}."
+                            );
+                        }
+                    }
+
+                    if (isset($obs['observed_at']) && is_string($obs['observed_at']) && trim($obs['observed_at']) !== '') {
+                        try {
+                            $parsed = Carbon::parse($obs['observed_at'])->utc();
+                            if ($parsed->isAfter(now()->utc()->addMinutes(5))) {
+                                $validator->errors()->add(
+                                    "observations.{$index}.observed_at",
+                                    'The observation timestamp cannot be in the future.'
+                                );
+                            }
+                            if ($parsed->year < 1900) {
+                                $validator->errors()->add(
+                                    "observations.{$index}.observed_at",
+                                    'The observation timestamp is out of valid range.'
+                                );
+                            }
+                        } catch (Throwable) {
+                            $validator->errors()->add(
+                                "observations.{$index}.observed_at",
+                                'The observation timestamp must be a valid ISO 8601 datetime.'
+                            );
+                        }
+                    }
+                }
+            }
         });
     }
 
@@ -78,7 +216,6 @@ class StoreClinicalUpdateRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'content.required' => 'The content field is required.',
             'content.max' => 'The content field must not exceed 5000 characters.',
             'doctor_id.prohibited' => 'The doctor_id field is prohibited.',
             'update_id.prohibited' => 'The update_id field is prohibited.',

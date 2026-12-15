@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Patients\ChangePatientStatusRequest;
 use App\Http\Requests\Api\Patients\ListPatientsRequest;
 use App\Http\Resources\PatientResource;
+use App\Http\Resources\PatientStatusEventResource;
+use App\Models\Doctor;
 use App\Models\Patient;
+use App\Services\AuditService;
 use App\Services\PatientService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -19,6 +23,7 @@ class PatientController extends Controller
 {
     public function __construct(
         protected PatientService $patientService,
+        protected AuditService $auditService,
     ) {
     }
 
@@ -131,5 +136,55 @@ class PatientController extends Controller
         return ApiResponse::success([
             'patient' => new PatientResource($patient),
         ]);
+    }
+
+    /**
+     * Record a patient admission status transition (admitted / transferred / discharged).
+     */
+    public function changeStatus(ChangePatientStatusRequest $request, string $patient_id): JsonResponse
+    {
+        /** @var Doctor $actor */
+        $actor = $request->user();
+
+        $result = $this->patientService->changeStatus($patient_id, $actor, $request->validated());
+        $patient = $result['patient'];
+        $event = $result['event'];
+
+        $this->auditService->record(
+            event: 'patient.status.changed',
+            actorDoctorId: $actor->doctor_id,
+            targetType: 'patient',
+            targetId: $patient->patient_id,
+            metadata: [
+                'event_id' => $event->event_id,
+                'from_status' => $event->from_status,
+                'to_status' => $event->to_status,
+                'effective_at' => $event->effective_at?->toIso8601ZuluString(),
+                'has_destination' => $event->destination !== null,
+                'has_note' => $event->note !== null,
+            ],
+            ipAddress: $request->ip(),
+        );
+
+        return ApiResponse::success([
+            'patient' => new PatientResource($patient),
+            'event' => new PatientStatusEventResource($event),
+        ], 'Patient status updated successfully.');
+    }
+
+    /**
+     * List append-only admission status history for a patient (newest first).
+     */
+    public function statusHistory(Request $request, string $patient_id): JsonResponse
+    {
+        $patient = Patient::findOrFail($patient_id);
+        Gate::authorize('view', $patient);
+
+        $events = $this->patientService->getStatusHistory($patient->patient_id);
+
+        /** @var list<array<string, mixed>> $items */
+        $items = PatientStatusEventResource::collection($events)->resolve();
+
+        return ApiResponse::success($items);
     }
 }

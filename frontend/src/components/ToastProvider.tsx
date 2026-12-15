@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from 'react';
 import { X, CheckCircle2, AlertCircle, Info, AlertTriangle } from 'lucide-react';
-import { en } from '@/i18n/en';
+import { useI18n } from '@/i18n/I18nContext';
 
 export type ToastVariant = 'success' | 'error' | 'info' | 'warning';
 
@@ -40,6 +40,7 @@ const VARIANT_ICONS = {
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const dismiss = useCallback((id: string) => {
@@ -81,7 +82,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => dismiss(toast.id)}
-                aria-label={en.app.close}
+                aria-label={t.app.close}
                 className="rounded p-1 opacity-70 transition-opacity hover:opacity-100"
               >
                 <X className="h-4 w-4" aria-hidden="true" />

@@ -8,33 +8,55 @@ import {
   getErrorMessage,
   isApiClientError,
 } from '@/api/errors';
-import type { Gender, Patient } from '@/api/types';
+import type { Gender, Patient, PatientAdmissionStatus } from '@/api/types';
 import { Alert } from '@/components/Alert';
 import { Button } from '@/components/Button';
 import { FormField } from '@/components/FormField';
 import { Modal } from '@/components/Modal';
 import { RateLimitBanner } from '@/components/RateLimitBanner';
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
-import { en } from '@/i18n/en';
-import { getHospitalTodayIsoDate } from '@/lib/datetime';
+import { getCurrentDictionary, useI18n } from '@/i18n/I18nContext';
+import {
+  getHospitalTodayIsoDate,
+  localDateTimeInputToIso,
+} from '@/lib/datetime';
 import {
   dateOfBirthSchema,
   fullNameSchema,
   patientIdSchema,
 } from '@/lib/validation';
 
-const createPatientFormSchema = z.object({
-  patient_id: patientIdSchema,
-  full_name: fullNameSchema,
-  date_of_birth: dateOfBirthSchema,
-  gender: z.enum(['male', 'female']),
-});
+const createPatientFormSchema = z
+  .object({
+    patient_id: patientIdSchema,
+    full_name: fullNameSchema,
+    date_of_birth: dateOfBirthSchema,
+    gender: z.enum(['male', 'female']),
+    status: z.enum(['admitted', 'transferred', 'discharged']).optional(),
+    admitted_at: z.string().optional(),
+    transfer_destination: z.string().max(255).optional(),
+    status_note: z.string().max(500).optional(),
+  })
+  .refine(
+    (data) =>
+      data.status !== 'transferred' ||
+      Boolean(data.transfer_destination?.trim()),
+    {
+      error: () =>
+        getCurrentDictionary().validation.transferDestinationRequired,
+      path: ['transfer_destination'],
+    },
+  );
 
 const editPatientFormSchema = z.object({
   patient_id: z.string(),
   full_name: fullNameSchema,
   date_of_birth: dateOfBirthSchema,
   gender: z.enum(['male', 'female']),
+  status: z.enum(['admitted', 'transferred', 'discharged']).optional(),
+  admitted_at: z.string().optional(),
+  transfer_destination: z.string().optional(),
+  status_note: z.string().optional(),
 });
 
 type PatientFormValues = z.infer<typeof createPatientFormSchema>;
@@ -52,6 +74,7 @@ export function PatientFormModal({
   onClose,
   onSaved,
 }: PatientFormModalProps) {
+  const { t } = useI18n();
   const isEdit = Boolean(editingPatient);
   const [formError, setFormError] = useState<string | null>(null);
   const cooldown = useRateLimitCooldown();
@@ -60,6 +83,7 @@ export function PatientFormModal({
   const {
     register,
     handleSubmit,
+    watch,
     reset,
     setError,
     formState: { errors, isSubmitting },
@@ -72,8 +96,14 @@ export function PatientFormModal({
       full_name: editingPatient?.full_name ?? '',
       date_of_birth: editingPatient?.date_of_birth ?? '',
       gender: editingPatient?.gender ?? 'male',
+      status: editingPatient?.status ?? 'admitted',
+      admitted_at: '',
+      transfer_destination: '',
+      status_note: '',
     },
   });
+
+  const watchedStatus = watch('status') ?? 'admitted';
 
   useEffect(() => {
     if (open) {
@@ -84,6 +114,10 @@ export function PatientFormModal({
         full_name: editingPatient?.full_name ?? '',
         date_of_birth: editingPatient?.date_of_birth ?? '',
         gender: editingPatient?.gender ?? 'male',
+        status: editingPatient?.status ?? 'admitted',
+        admitted_at: '',
+        transfer_destination: '',
+        status_note: '',
       });
     }
   }, [open, editingPatient, reset, cooldown.resetCooldown]);
@@ -104,11 +138,23 @@ export function PatientFormModal({
         );
         onSaved(response.data.patient, 'edit');
       } else {
+        const admittedAtIso = values.admitted_at?.trim()
+          ? localDateTimeInputToIso(values.admitted_at.trim())
+          : null;
+        const statusValue = (values.status ?? 'admitted') as PatientAdmissionStatus;
         const response = await adminPatientsApi.createPatient({
           patient_id: values.patient_id.trim(),
           full_name: values.full_name.trim(),
           date_of_birth: values.date_of_birth,
           gender: values.gender as Gender,
+          ...(statusValue !== 'admitted' ? { status: statusValue } : {}),
+          ...(admittedAtIso ? { admitted_at: admittedAtIso } : {}),
+          ...(values.transfer_destination?.trim()
+            ? { transfer_destination: values.transfer_destination.trim() }
+            : {}),
+          ...(values.status_note?.trim()
+            ? { status_note: values.status_note.trim() }
+            : {}),
         });
         onSaved(response.data.patient, 'create');
       }
@@ -124,6 +170,10 @@ export function PatientFormModal({
             'full_name',
             'date_of_birth',
             'gender',
+            'status',
+            'admitted_at',
+            'transfer_destination',
+            'status_note',
           ]);
           if (mapped) return;
         }
@@ -138,8 +188,8 @@ export function PatientFormModal({
       onClose={onClose}
       title={
         isEdit
-          ? en.admin.patients.editModalTitle
-          : en.admin.patients.createModalTitle
+          ? t.admin.patients.editModalTitle
+          : t.admin.patients.createModalTitle
       }
       preventClose={isSubmitting}
     >
@@ -149,13 +199,14 @@ export function PatientFormModal({
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
           <FormField
-            label={en.admin.patients.patientIdLabel}
-            placeholder={en.admin.patients.patientIdPlaceholder}
+            label={t.admin.patients.patientIdLabel}
+            placeholder={t.admin.patients.patientIdPlaceholder}
             hint={
               isEdit
-                ? en.admin.patients.patientIdImmutableNote
-                : en.admin.patients.patientIdHint
+                ? t.admin.patients.patientIdImmutableNote
+                : t.admin.patients.patientIdHint
             }
+            dir="ltr"
             readOnly={isEdit}
             disabled={isEdit}
             required={!isEdit}
@@ -166,19 +217,19 @@ export function PatientFormModal({
           />
 
           <FormField
-            label={en.admin.patients.fullNameLabel}
-            placeholder={en.admin.patients.fullNamePlaceholder}
+            label={t.admin.patients.fullNameLabel}
+            placeholder={t.admin.patients.fullNamePlaceholder}
             required
             error={errors.full_name?.message}
             {...register('full_name')}
           />
 
           <FormField
-            label={en.admin.patients.dobLabel}
+            label={t.admin.patients.dobLabel}
             type="date"
             min="1900-01-01"
             max={maxDate}
-            hint={en.admin.patients.dobHint}
+            hint={t.admin.patients.dobHint}
             required
             error={errors.date_of_birth?.message}
             {...register('date_of_birth')}
@@ -189,7 +240,7 @@ export function PatientFormModal({
               htmlFor="admin-patient-gender"
               className="block text-sm font-medium text-slate-800 dark:text-slate-200"
             >
-              {en.admin.patients.genderLabel}
+              {t.admin.patients.genderLabel}
               <span className="ms-1 text-red-600 dark:text-red-400" aria-hidden="true">
                 *
               </span>
@@ -200,8 +251,8 @@ export function PatientFormModal({
               className="block min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-clinical-600 focus:ring-2 focus:ring-clinical-600/20 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-clinical-400"
               {...register('gender')}
             >
-              <option value="male">{en.patients.genderMale}</option>
-              <option value="female">{en.patients.genderFemale}</option>
+              <option value="male">{t.patients.genderMale}</option>
+              <option value="female">{t.patients.genderFemale}</option>
             </select>
             {errors.gender?.message && (
               <p
@@ -213,6 +264,56 @@ export function PatientFormModal({
             )}
           </div>
 
+          {!isEdit && (
+            <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="admin-patient-initial-status"
+                  className="block text-sm font-medium text-slate-800 dark:text-slate-200"
+                >
+                  {t.admin.patients.initialStatusLabel}
+                </label>
+                <select
+                  id="admin-patient-initial-status"
+                  className="block min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-clinical-600 focus:ring-2 focus:ring-clinical-600/20 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  {...register('status')}
+                >
+                  <option value="admitted">{t.patients.statusAdmitted}</option>
+                  <option value="transferred">
+                    {t.patients.statusTransferred}
+                  </option>
+                  <option value="discharged">
+                    {t.patients.statusDischarged}
+                  </option>
+                </select>
+              </div>
+
+              <FormField
+                label={t.admin.patients.initialAdmittedAtLabel}
+                type="datetime-local"
+                error={errors.admitted_at?.message}
+                {...register('admitted_at')}
+              />
+
+              {watchedStatus === 'transferred' && (
+                <FormField
+                  label={t.patients.transferDestinationLabel}
+                  placeholder={t.patients.transferDestinationPlaceholder}
+                  required
+                  error={errors.transfer_destination?.message}
+                  {...register('transfer_destination')}
+                />
+              )}
+
+              <FormField
+                label={t.patients.statusNoteLabel}
+                placeholder={t.patients.statusNotePlaceholder}
+                error={errors.status_note?.message}
+                {...register('status_note')}
+              />
+            </div>
+          )}
+
           <div className="flex flex-wrap justify-end gap-3 pt-2">
             <Button
               type="button"
@@ -220,21 +321,21 @@ export function PatientFormModal({
               onClick={onClose}
               disabled={isSubmitting}
             >
-              {en.app.cancel}
+              {t.app.cancel}
             </Button>
             <Button
               type="submit"
               isLoading={isSubmitting}
               loadingText={
                 isEdit
-                  ? en.admin.patients.editingSubmit
-                  : en.admin.patients.creatingSubmit
+                  ? t.admin.patients.editingSubmit
+                  : t.admin.patients.creatingSubmit
               }
               disabled={cooldown.isLocked}
             >
               {isEdit
-                ? en.admin.patients.editSubmit
-                : en.admin.patients.createSubmit}
+                ? t.admin.patients.editSubmit
+                : t.admin.patients.createSubmit}
             </Button>
           </div>
         </form>

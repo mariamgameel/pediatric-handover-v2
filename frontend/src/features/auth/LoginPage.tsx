@@ -14,7 +14,7 @@ import { Button } from '@/components/Button';
 import { FormField } from '@/components/FormField';
 import { RateLimitBanner } from '@/components/RateLimitBanner';
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
-import { en } from '@/i18n/en';
+import { getCurrentDictionary, useI18n } from '@/i18n/I18nContext';
 import { env } from '@/lib/env';
 import { consumeSessionNotice, type SessionNoticeType } from '@/lib/session';
 import { emailSchema } from '@/lib/validation';
@@ -28,7 +28,7 @@ import { GoogleSignInButton } from './GoogleSignInButton';
 
 const loginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1, en.validation.required),
+  password: z.string().min(1, { error: () => getCurrentDictionary().validation.required }),
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
@@ -37,27 +37,28 @@ interface LoginLocationState {
   from?: string;
 }
 
-const SESSION_NOTICE_CONFIG: Record<
-  SessionNoticeType,
-  { variant: AlertVariant; text: string }
-> = {
-  session_expired: { variant: 'warning', text: en.session.expired },
-  idle_locked: { variant: 'warning', text: en.session.idleLocked },
-  signed_out: { variant: 'info', text: en.session.signedOut },
-  signed_out_all: { variant: 'info', text: en.session.signedOutAll },
-  signed_out_all_local_only: {
-    variant: 'warning',
-    text: en.session.signedOutAllLocalOnly,
-  },
-  password_reset_success: {
-    variant: 'success',
-    text: en.session.passwordResetSuccess,
-  },
-};
-
 export function LoginPage() {
   const { establishSession } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
+
+  const sessionNoticeConfig: Record<
+    SessionNoticeType,
+    { variant: AlertVariant; text: string }
+  > = {
+    session_expired: { variant: 'warning', text: t.session.expired },
+    idle_locked: { variant: 'warning', text: t.session.idleLocked },
+    signed_out: { variant: 'info', text: t.session.signedOut },
+    signed_out_all: { variant: 'info', text: t.session.signedOutAll },
+    signed_out_all_local_only: {
+      variant: 'warning',
+      text: t.session.signedOutAllLocalOnly,
+    },
+    password_reset_success: {
+      variant: 'success',
+      text: t.session.passwordResetSuccess,
+    },
+  };
   const location = useLocation();
   const state = location.state as LoginLocationState | null;
   const redirectTarget =
@@ -100,7 +101,7 @@ export function LoginPage() {
       const response = await authApi.login({
         email: values.email.trim().toLowerCase(),
         password: values.password,
-        device_name: en.auth.deviceName,
+        device_name: t.auth.deviceName,
       });
 
       establishSession(response.data.token, response.data.doctor);
@@ -144,7 +145,7 @@ export function LoginPage() {
     try {
       const response = await authApi.googleAuth({
         id_token: idToken,
-        device_name: en.auth.deviceName,
+        device_name: t.auth.deviceName,
       });
 
       if (response.status === 202 || !authApi.isLoginResponseData(response.data)) {
@@ -198,8 +199,8 @@ export function LoginPage() {
   if (pendingGoogle) {
     return (
       <AuthLayout
-        title={en.auth.google.doctorIdStepTitle}
-        subtitle={en.auth.google.doctorIdStepSubtitle}
+        title={t.auth.google.doctorIdStepTitle}
+        subtitle={t.auth.google.doctorIdStepSubtitle}
       >
         <GoogleDoctorIdForm
           pendingGoogle={pendingGoogle}
@@ -218,20 +219,20 @@ export function LoginPage() {
     );
   }
 
-  const noticeConfig = sessionNotice ? SESSION_NOTICE_CONFIG[sessionNotice] : null;
+  const noticeConfig = sessionNotice ? sessionNoticeConfig[sessionNotice] : null;
 
   return (
     <AuthLayout
-      title={en.auth.login.title}
-      subtitle={en.auth.login.subtitle}
+      title={t.auth.login.title}
+      subtitle={t.auth.login.subtitle}
       footer={
         <p>
-          {en.auth.login.noAccountPrompt}{' '}
+          {t.auth.login.noAccountPrompt}{' '}
           <Link
             to="/register"
             className="font-semibold text-clinical-700 hover:text-clinical-800 hover:underline dark:text-clinical-400 dark:hover:text-clinical-300"
           >
-            {en.auth.login.registerLink}
+            {t.auth.login.registerLink}
           </Link>
         </p>
       }
@@ -247,9 +248,10 @@ export function LoginPage() {
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
           <FormField
-            label={en.auth.login.emailLabel}
+            label={t.auth.login.emailLabel}
             type="email"
-            placeholder={en.auth.login.emailPlaceholder}
+            dir="ltr"
+            placeholder={t.auth.login.emailPlaceholder}
             autoComplete="email"
             required
             error={errors.email?.message}
@@ -258,9 +260,9 @@ export function LoginPage() {
 
           <div className="space-y-1.5">
             <FormField
-              label={en.auth.login.passwordLabel}
+              label={t.auth.login.passwordLabel}
               type="password"
-              placeholder={en.auth.login.passwordPlaceholder}
+              placeholder={t.auth.login.passwordPlaceholder}
               autoComplete="current-password"
               allowPasswordToggle
               required
@@ -272,7 +274,7 @@ export function LoginPage() {
                 to="/forgot-password"
                 className="text-xs font-medium text-clinical-700 hover:text-clinical-800 hover:underline dark:text-clinical-400 dark:hover:text-clinical-300"
               >
-                {en.auth.login.forgotPasswordLink}
+                {t.auth.login.forgotPasswordLink}
               </Link>
             </div>
           </div>
@@ -281,10 +283,10 @@ export function LoginPage() {
             type="submit"
             fullWidth
             isLoading={isSubmitting}
-            loadingText={en.auth.login.submitting}
+            loadingText={t.auth.login.submitting}
             disabled={cooldown.isLocked || isGoogleSubmitting}
           >
-            {en.auth.login.submit}
+            {t.auth.login.submit}
           </Button>
         </form>
 
@@ -296,7 +298,7 @@ export function LoginPage() {
               </div>
               <div className="relative flex justify-center text-xs uppercase">
                 <span className="bg-white px-3 text-slate-500 dark:bg-slate-900 dark:text-slate-400">
-                  {en.auth.login.orDivider}
+                  {t.auth.login.orDivider}
                 </span>
               </div>
             </div>

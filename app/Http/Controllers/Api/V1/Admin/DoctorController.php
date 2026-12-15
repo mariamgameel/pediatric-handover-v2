@@ -9,16 +9,17 @@ use App\Http\Requests\Api\Admin\ListDoctorsRequest;
 use App\Http\Resources\AdminDoctorResource;
 use App\Models\Doctor;
 use App\Services\AdminAccountService;
+use App\Services\AuditService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Log;
 
 class DoctorController extends Controller
 {
     public function __construct(
         protected AdminAccountService $adminAccountService,
+        protected AuditService $auditService,
     ) {
     }
 
@@ -199,11 +200,13 @@ class DoctorController extends Controller
 
         $this->adminAccountService->deleteDoctor($doctor);
 
-        Log::channel('audit')->info('admin.doctor.deactivated', [
-            'actor_doctor_id' => $actingDoctor?->doctor_id,
-            'target_doctor_id' => $doctor->doctor_id,
-            'ip' => $request->ip(),
-        ]);
+        $this->auditService->record(
+            event: 'admin.doctor.deactivated',
+            actorDoctorId: $actingDoctor?->doctor_id,
+            targetType: 'doctor',
+            targetId: $doctor->doctor_id,
+            ipAddress: $request->ip(),
+        );
 
         return ApiResponse::success(null, 'Doctor deactivated successfully.');
     }
@@ -278,11 +281,13 @@ class DoctorController extends Controller
         $doctor->refresh();
         $doctor->loadCount('clinicalUpdates');
 
-        Log::channel('audit')->info('admin.doctor.restored', [
-            'actor_doctor_id' => $actingDoctor?->doctor_id,
-            'target_doctor_id' => $doctor->doctor_id,
-            'ip' => $request->ip(),
-        ]);
+        $this->auditService->record(
+            event: 'admin.doctor.restored',
+            actorDoctorId: $actingDoctor?->doctor_id,
+            targetType: 'doctor',
+            targetId: $doctor->doctor_id,
+            ipAddress: $request->ip(),
+        );
 
         return ApiResponse::success([
             'doctor' => new AdminDoctorResource($doctor),
@@ -364,11 +369,13 @@ class DoctorController extends Controller
         $doctor->refresh();
         $doctor->loadCount('clinicalUpdates');
 
-        Log::channel('audit')->info('admin.doctor.approved', [
-            'actor_doctor_id' => $actingDoctor?->doctor_id,
-            'target_doctor_id' => $doctor->doctor_id,
-            'ip' => $request->ip(),
-        ]);
+        $this->auditService->record(
+            event: 'admin.doctor.approved',
+            actorDoctorId: $actingDoctor?->doctor_id,
+            targetType: 'doctor',
+            targetId: $doctor->doctor_id,
+            ipAddress: $request->ip(),
+        );
 
         return ApiResponse::success([
             'doctor' => new AdminDoctorResource($doctor),

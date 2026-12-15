@@ -8,7 +8,7 @@ import { FormField } from '@/components/FormField';
 import { Modal } from '@/components/Modal';
 import { RateLimitBanner } from '@/components/RateLimitBanner';
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
-import { en, formatMessage } from '@/i18n/en';
+import { useI18n } from '@/i18n/I18nContext';
 
 export interface DeletePatientModalProps {
   patient: Patient | null;
@@ -21,6 +21,7 @@ export function DeletePatientModal({
   onClose,
   onDeleted,
 }: DeletePatientModalProps) {
+  const { t, formatMessage } = useI18n();
   const [typedId, setTypedId] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -63,10 +64,10 @@ export function DeletePatientModal({
     <Modal
       open={Boolean(patient)}
       onClose={onClose}
-      title={en.admin.patients.deleteModalTitle}
+      title={t.admin.patients.deleteModalTitle}
       description={
         patient
-          ? formatMessage(en.admin.patients.deleteConfirmDescription, {
+          ? formatMessage(t.admin.patients.deleteConfirmDescription, {
               name: patient.full_name,
               patientId: patient.patient_id,
             })
@@ -80,12 +81,13 @@ export function DeletePatientModal({
 
         {patient && (
           <FormField
-            label={formatMessage(en.admin.patients.deleteConfirmTypeLabel, {
+            label={formatMessage(t.admin.patients.deleteConfirmTypeLabel, {
               patientId: patient.patient_id,
             })}
+            dir="ltr"
             value={typedId}
             onChange={(e) => setTypedId(e.target.value)}
-            placeholder={en.admin.patients.deleteConfirmPlaceholder}
+            placeholder={t.admin.patients.deleteConfirmPlaceholder}
             autoComplete="off"
             className="font-mono"
             disabled={isDeleting}
@@ -99,16 +101,16 @@ export function DeletePatientModal({
             onClick={onClose}
             disabled={isDeleting}
           >
-            {en.app.cancel}
+            {t.app.cancel}
           </Button>
           <Button
             type="submit"
             variant="danger"
             isLoading={isDeleting}
-            loadingText={en.admin.patients.deletingAction}
+            loadingText={t.admin.patients.deletingAction}
             disabled={!matchesId || cooldown.isLocked}
           >
-            {en.admin.patients.deleteConfirmAction}
+            {t.admin.patients.deleteConfirmAction}
           </Button>
         </div>
       </form>

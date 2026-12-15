@@ -13,18 +13,21 @@ import {
 import { getErrorMessage, isApiClientError } from '@/api/errors';
 import * as patientsApi from '@/api/patients';
 import { queryKeys } from '@/api/queryKeys';
-import type { Gender, Patient } from '@/api/types';
+import type { Gender, Patient, PatientAdmissionStatus } from '@/api/types';
 import { Button } from '@/components/Button';
 import { RateLimitBanner } from '@/components/RateLimitBanner';
 import { EmptyState, ErrorState, Skeleton } from '@/components/StateViews';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
-import { en, formatMessage } from '@/i18n/en';
+import { formatMessage } from '@/i18n/en';
+import { useI18n } from '@/i18n/I18nContext';
 import { formatHospitalDate, formatPediatricAge } from '@/lib/datetime';
+import { PatientStatusBadge } from './PatientStatusBadge';
 
 const PER_PAGE = 20;
 
 function GenderBadge({ gender }: { gender: Gender }) {
+  const { t } = useI18n();
   const isMale = gender === 'male';
   return (
     <span
@@ -35,14 +38,15 @@ function GenderBadge({ gender }: { gender: Gender }) {
           : 'bg-rose-100 text-rose-900 dark:bg-rose-950/70 dark:text-rose-200',
       ].join(' ')}
     >
-      {isMale ? en.patients.genderMale : en.patients.genderFemale}
+      {isMale ? t.patients.genderMale : t.patients.genderFemale}
     </span>
   );
 }
 
 function PatientsListSkeleton() {
+  const { t } = useI18n();
   return (
-    <div className="space-y-3" aria-busy="true" aria-label={en.app.loading}>
+    <div className="space-y-3" aria-busy="true" aria-label={t.app.loading}>
       {Array.from({ length: 6 }).map((_, index) => (
         <div
           key={index}
@@ -62,6 +66,7 @@ function PatientsListSkeleton() {
 }
 
 function PatientRow({ patient }: { patient: Patient }) {
+  const { t } = useI18n();
   const age = formatPediatricAge(patient.date_of_birth);
   const dob = formatHospitalDate(patient.date_of_birth);
 
@@ -77,9 +82,10 @@ function PatientRow({ patient }: { patient: Patient }) {
               {patient.full_name}
             </h2>
             <GenderBadge gender={patient.gender} />
+            <PatientStatusBadge status={patient.status} />
           </div>
           <p className="font-mono text-xs text-slate-600 dark:text-slate-400">
-            {patient.patient_id}
+            <bdi dir="ltr">{patient.patient_id}</bdi>
           </p>
         </div>
 
@@ -89,11 +95,11 @@ function PatientRow({ patient }: { patient: Patient }) {
               {age}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {en.patients.dobPrefix}: {dob}
+              {t.patients.dobPrefix}: {dob}
             </p>
           </div>
           <ChevronRight
-            className="h-5 w-5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-clinical-600 dark:text-slate-500 dark:group-hover:text-clinical-400"
+            className="h-5 w-5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-clinical-600 rtl:rotate-180 rtl:group-hover:-translate-x-0.5 dark:text-slate-500 dark:group-hover:text-clinical-400"
             aria-hidden="true"
           />
         </div>
@@ -103,8 +109,10 @@ function PatientRow({ patient }: { patient: Patient }) {
 }
 
 export function PatientsPage() {
+  const { t } = useI18n();
   const [searchInput, setSearchInput] = useState('');
   const [gender, setGender] = useState<Gender | ''>('');
+  const [status, setStatus] = useState<PatientAdmissionStatus | ''>('');
   const [direction, setDirection] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
 
@@ -113,11 +121,12 @@ export function PatientsPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, gender, direction]);
+  }, [debouncedSearch, gender, status, direction]);
 
   const queryParams = {
     search: debouncedSearch.trim() || undefined,
     gender: gender || undefined,
+    status: status || undefined,
     direction,
     per_page: PER_PAGE,
     page,
@@ -141,11 +150,12 @@ export function PatientsPage() {
 
   const patients = patientsQuery.data?.data ?? [];
   const meta = patientsQuery.data?.meta;
-  const hasFilters = Boolean(searchInput.trim() || gender);
+  const hasFilters = Boolean(searchInput.trim() || gender || status);
 
   const clearFilters = () => {
     setSearchInput('');
     setGender('');
+    setStatus('');
     setPage(1);
   };
 
@@ -157,10 +167,10 @@ export function PatientsPage() {
     <div className="space-y-5">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-          {en.patients.title}
+          {t.patients.title}
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          {en.patients.subtitle}
+          {t.patients.subtitle}
         </p>
       </div>
 
@@ -170,7 +180,7 @@ export function PatientsPage() {
           {/* Debounced search */}
           <div className="relative flex-1">
             <label htmlFor="patient-search" className="sr-only">
-              {en.patients.searchLabel}
+              {t.patients.searchLabel}
             </label>
             <Search
               className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -181,7 +191,7 @@ export function PatientsPage() {
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder={en.patients.searchPlaceholder}
+              placeholder={t.patients.searchPlaceholder}
               maxLength={100}
               className="block min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2.5 pe-10 ps-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-clinical-600 focus:ring-2 focus:ring-clinical-600/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-clinical-400"
             />
@@ -189,7 +199,7 @@ export function PatientsPage() {
               <button
                 type="button"
                 onClick={() => setSearchInput('')}
-                aria-label={en.patients.clearSearch}
+                aria-label={t.patients.clearSearch}
                 className="absolute end-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -198,10 +208,30 @@ export function PatientsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+            {/* Admission status filter */}
+            <div className="flex-1 sm:flex-initial">
+              <label htmlFor="patient-status-filter" className="sr-only">
+                {t.patients.statusLabel}
+              </label>
+              <select
+                id="patient-status-filter"
+                value={status}
+                onChange={(e) =>
+                  setStatus(e.target.value as PatientAdmissionStatus | '')
+                }
+                className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-clinical-600 focus:ring-2 focus:ring-clinical-600/20 focus:outline-none sm:w-auto dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-clinical-400"
+              >
+                <option value="">{t.patients.statusAll}</option>
+                <option value="admitted">{t.patients.statusAdmitted}</option>
+                <option value="transferred">{t.patients.statusTransferred}</option>
+                <option value="discharged">{t.patients.statusDischarged}</option>
+              </select>
+            </div>
+
             {/* Gender filter */}
             <div className="flex-1 sm:flex-initial">
               <label htmlFor="patient-gender-filter" className="sr-only">
-                {en.patients.genderLabel}
+                {t.patients.genderLabel}
               </label>
               <select
                 id="patient-gender-filter"
@@ -209,9 +239,9 @@ export function PatientsPage() {
                 onChange={(e) => setGender(e.target.value as Gender | '')}
                 className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-clinical-600 focus:ring-2 focus:ring-clinical-600/20 focus:outline-none sm:w-auto dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-clinical-400"
               >
-                <option value="">{en.patients.genderAll}</option>
-                <option value="male">{en.patients.genderMale}</option>
-                <option value="female">{en.patients.genderFemale}</option>
+                <option value="">{t.patients.genderAll}</option>
+                <option value="male">{t.patients.genderMale}</option>
+                <option value="female">{t.patients.genderFemale}</option>
               </select>
             </div>
 
@@ -219,7 +249,7 @@ export function PatientsPage() {
             <Button
               variant="secondary"
               onClick={toggleSortDirection}
-              aria-label={en.patients.sortLabel}
+              aria-label={t.patients.sortLabel}
               leftIcon={
                 direction === 'asc' ? (
                   <ArrowDownAZ className="h-4 w-4" aria-hidden="true" />
@@ -229,7 +259,7 @@ export function PatientsPage() {
               }
               className="flex-1 sm:flex-initial"
             >
-              {direction === 'asc' ? en.patients.sortAsc : en.patients.sortDesc}
+              {direction === 'asc' ? t.patients.sortAsc : t.patients.sortDesc}
             </Button>
           </div>
         </div>
@@ -242,7 +272,7 @@ export function PatientsPage() {
         <PatientsListSkeleton />
       ) : patientsQuery.isError ? (
         <ErrorState
-          title={en.patients.errorTitle}
+          title={t.patients.errorTitle}
           message={getErrorMessage(patientsQuery.error)}
           onRetry={() => void patientsQuery.refetch()}
           retryDisabled={cooldown.isLocked}
@@ -251,19 +281,17 @@ export function PatientsPage() {
         <EmptyState
           icon={<Users className="h-6 w-6" aria-hidden="true" />}
           title={
-            hasFilters
-              ? en.patients.emptyFilteredTitle
-              : en.patients.emptyTitle
+            hasFilters ? t.patients.emptyFilteredTitle : t.patients.emptyTitle
           }
           description={
             hasFilters
-              ? en.patients.emptyFilteredDescription
-              : en.patients.emptyDescription
+              ? t.patients.emptyFilteredDescription
+              : t.patients.emptyDescription
           }
           action={
             hasFilters ? (
               <Button variant="secondary" onClick={clearFilters}>
-                {en.patients.clearFilters}
+                {t.patients.clearFilters}
               </Button>
             ) : undefined
           }
@@ -275,7 +303,7 @@ export function PatientsPage() {
             patientsQuery.isPlaceholderData ? 'opacity-70' : 'opacity-100',
           ].join(' ')}
         >
-          <ul className="space-y-2.5" aria-label={en.patients.title}>
+          <ul className="space-y-2.5" aria-label={t.patients.title}>
             {patients.map((patient) => (
               <li key={patient.patient_id}>
                 <PatientRow patient={patient} />
@@ -291,8 +319,8 @@ export function PatientsPage() {
               <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
                 {formatMessage(
                   meta.total === 1
-                    ? en.patients.paginationSummarySingle
-                    : en.patients.paginationSummary,
+                    ? t.patients.paginationSummarySingle
+                    : t.patients.paginationSummary,
                   {
                     page: meta.current_page,
                     lastPage: meta.last_page,
@@ -307,9 +335,14 @@ export function PatientsPage() {
                   size="sm"
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={meta.current_page <= 1 || patientsQuery.isFetching}
-                  leftIcon={<ChevronLeft className="h-4 w-4" aria-hidden="true" />}
+                  leftIcon={
+                    <ChevronLeft
+                      className="h-4 w-4 rtl:rotate-180"
+                      aria-hidden="true"
+                    />
+                  }
                 >
-                  {en.patients.previousPage}
+                  {t.patients.previousPage}
                 </Button>
                 <Button
                   variant="secondary"
@@ -319,8 +352,11 @@ export function PatientsPage() {
                     meta.current_page >= meta.last_page || patientsQuery.isFetching
                   }
                 >
-                  <span>{en.patients.nextPage}</span>
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  <span>{t.patients.nextPage}</span>
+                  <ChevronRight
+                    className="h-4 w-4 rtl:rotate-180"
+                    aria-hidden="true"
+                  />
                 </Button>
               </div>
             </nav>

@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
-import { en } from '@/i18n/en';
+import { getCurrentDictionary } from '@/i18n/I18nContext';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -34,6 +34,7 @@ export class ErrorBoundary extends Component<
 
   render(): ReactNode {
     if (this.state.hasError) {
+      const dict = getCurrentDictionary();
       return (
         <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 text-center dark:bg-slate-950">
           <div
@@ -44,10 +45,10 @@ export class ErrorBoundary extends Component<
               <AlertTriangle className="h-6 w-6" aria-hidden="true" />
             </div>
             <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
-              {en.errorBoundary.title}
+              {dict.errorBoundary.title}
             </h1>
             <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-              {en.errorBoundary.description}
+              {dict.errorBoundary.description}
             </p>
             <button
               type="button"
@@ -55,7 +56,7 @@ export class ErrorBoundary extends Component<
               className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-clinical-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-clinical-700 dark:bg-clinical-500 dark:text-slate-950 dark:hover:bg-clinical-400"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              <span>{en.errorBoundary.reloadAction}</span>
+              <span>{dict.errorBoundary.reloadAction}</span>
             </button>
           </div>
         </div>

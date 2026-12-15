@@ -5,7 +5,7 @@ import {
   type InputHTMLAttributes,
 } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import { en } from '@/i18n/en';
+import { useI18n } from '@/i18n/I18nContext';
 
 export interface FormFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
@@ -30,6 +30,7 @@ export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(
     ref,
   ) => {
     const generatedId = useId();
+    const { t } = useI18n();
     const inputId = id ?? generatedId;
     const errorId = `${inputId}-error`;
     const hintId = `${inputId}-hint`;
@@ -89,8 +90,8 @@ export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={
                 showPassword
-                  ? en.auth.login.hidePassword
-                  : en.auth.login.showPassword
+                  ? t.auth.login.hidePassword
+                  : t.auth.login.showPassword
               }
               className="absolute inset-y-0 end-0 flex items-center pe-3 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
             >

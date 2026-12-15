@@ -9,6 +9,7 @@ use App\Http\Requests\Api\Patients\StorePatientRequest;
 use App\Http\Requests\Api\Patients\UpdatePatientRequest;
 use App\Http\Resources\PatientResource;
 use App\Models\Patient;
+use App\Services\AuditService;
 use App\Services\PatientService;
 use App\Support\ApiResponse;
 use App\Support\DatabaseErrors;
@@ -16,13 +17,13 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class PatientController extends Controller
 {
     public function __construct(
         protected PatientService $patientService,
+        protected AuditService $auditService,
     ) {
     }
 
@@ -80,11 +81,16 @@ class PatientController extends Controller
             throw $e;
         }
 
-        Log::channel('audit')->info('admin.patient.created', [
-            'actor_doctor_id' => $request->user()?->doctor_id,
-            'patient_id' => $patient->patient_id,
-            'ip' => $request->ip(),
-        ]);
+        $this->auditService->record(
+            event: 'admin.patient.created',
+            actorDoctorId: $request->user()?->doctor_id,
+            targetType: 'patient',
+            targetId: $patient->patient_id,
+            metadata: [
+                'initial_status' => $patient->status,
+            ],
+            ipAddress: $request->ip(),
+        );
 
         return ApiResponse::success([
             'patient' => new PatientResource($patient),
@@ -140,13 +146,35 @@ class PatientController extends Controller
 
         Gate::authorize('update', $patient);
 
+        $before = [
+            'full_name' => $patient->full_name,
+            'date_of_birth' => $patient->date_of_birth?->format('Y-m-d'),
+            'gender' => $patient->gender,
+        ];
+
         $updated = $this->patientService->update($patient, $request->validated());
 
-        Log::channel('audit')->info('admin.patient.updated', [
-            'actor_doctor_id' => $request->user()?->doctor_id,
-            'patient_id' => $updated->patient_id,
-            'ip' => $request->ip(),
-        ]);
+        $changedFields = [];
+        if ($updated->full_name !== $before['full_name']) {
+            $changedFields[] = 'full_name';
+        }
+        if ($updated->date_of_birth?->format('Y-m-d') !== $before['date_of_birth']) {
+            $changedFields[] = 'date_of_birth';
+        }
+        if ($updated->gender !== $before['gender']) {
+            $changedFields[] = 'gender';
+        }
+
+        $this->auditService->record(
+            event: 'admin.patient.updated',
+            actorDoctorId: $request->user()?->doctor_id,
+            targetType: 'patient',
+            targetId: $updated->patient_id,
+            metadata: [
+                'changed_fields' => $changedFields,
+            ],
+            ipAddress: $request->ip(),
+        );
 
         return ApiResponse::success([
             'patient' => new PatientResource($updated),
@@ -195,11 +223,13 @@ class PatientController extends Controller
 
         $this->patientService->delete($patient);
 
-        Log::channel('audit')->info('admin.patient.deleted', [
-            'actor_doctor_id' => $request->user()?->doctor_id,
-            'patient_id' => $patient->patient_id,
-            'ip' => $request->ip(),
-        ]);
+        $this->auditService->record(
+            event: 'admin.patient.deleted',
+            actorDoctorId: $request->user()?->doctor_id,
+            targetType: 'patient',
+            targetId: $patient->patient_id,
+            ipAddress: $request->ip(),
+        );
 
         return ApiResponse::success(null, 'Patient deleted successfully.');
     }

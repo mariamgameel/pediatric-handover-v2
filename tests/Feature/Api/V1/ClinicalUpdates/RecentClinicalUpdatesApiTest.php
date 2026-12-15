@@ -286,6 +286,7 @@ class RecentClinicalUpdatesApiTest extends TestCase
             $largeQueryCount,
             "Expected constant query count without N+1 queries (2 rows: {$smallQueryCount}, 12 rows: {$largeQueryCount})."
         );
-        $this->assertLessThanOrEqual(3, $largeQueryCount);
+        // 4 constant queries: clinical_updates + doctors + patients + clinical_observations (no N+1)
+        $this->assertLessThanOrEqual(4, $largeQueryCount);
     }
 }

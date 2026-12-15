@@ -1,5 +1,5 @@
 import type { FieldPath, FieldValues, UseFormSetError } from 'react-hook-form';
-import { en } from '@/i18n/en';
+import { getCurrentDictionary } from '@/i18n/I18nContext';
 import type { ApiErrorCode } from './types';
 
 export interface ApiClientErrorOptions {
@@ -36,40 +36,15 @@ export function isApiClientError(error: unknown): error is ApiClientError {
   return error instanceof ApiClientError;
 }
 
-const KNOWN_ERROR_MESSAGES: Partial<Record<string, string>> = {
-  validation_failed: en.errors.validation_failed,
-  unauthenticated: en.errors.unauthenticated,
-  forbidden: en.errors.forbidden,
-  not_found: en.errors.not_found,
-  conflict: en.errors.conflict,
-  too_many_requests: en.errors.too_many_requests,
-  account_pending_approval: en.errors.account_pending_approval,
-  invalid_credentials: en.errors.invalid_credentials,
-  invalid_token: en.errors.invalid_token,
-  unverified_email: en.errors.unverified_email,
-  account_exists_link_required: en.errors.account_exists_link_required,
-  doctor_id_required: en.errors.doctor_id_required,
-  email_change_not_allowed: en.errors.email_change_not_allowed,
-  password_change_not_allowed: en.errors.password_change_not_allowed,
-  idempotency_key_conflict: en.errors.idempotency_key_conflict,
-  patient_has_clinical_updates: en.errors.patient_has_clinical_updates,
-  cannot_deactivate_self: en.errors.cannot_deactivate_self,
-  doctor_already_deactivated: en.errors.doctor_already_deactivated,
-  doctor_not_deactivated: en.errors.doctor_not_deactivated,
-  doctor_already_approved: en.errors.doctor_already_approved,
-  doctor_is_deactivated: en.errors.doctor_is_deactivated,
-  service_unavailable: en.errors.service_unavailable,
-  server_error: en.errors.server_error,
-  network_error: en.errors.network_error,
-};
-
 export function getErrorMessage(error: unknown): string {
+  const dict = getCurrentDictionary();
+
   if (!isApiClientError(error)) {
-    return en.errors.unknown_error;
+    return dict.errors.unknown_error;
   }
 
   if (error.isNetworkError) {
-    return en.errors.network_error;
+    return dict.errors.network_error;
   }
 
   // Prefer server message for specific inactive/conflict details when available,
@@ -78,7 +53,8 @@ export function getErrorMessage(error: unknown): string {
     return error.message;
   }
 
-  return KNOWN_ERROR_MESSAGES[error.code] ?? error.message ?? en.errors.unknown_error;
+  const errorsMap = dict.errors as Record<string, string>;
+  return errorsMap[error.code] ?? error.message ?? dict.errors.unknown_error;
 }
 
 export function applyServerValidationErrors<TFieldValues extends FieldValues>(

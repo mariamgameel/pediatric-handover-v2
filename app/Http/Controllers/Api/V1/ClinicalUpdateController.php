@@ -11,6 +11,7 @@ use App\Http\Resources\ClinicalUpdateResource;
 use App\Http\Resources\RecentClinicalUpdateResource;
 use App\Models\ClinicalUpdate;
 use App\Models\Doctor;
+use App\Services\AuditService;
 use App\Services\ClinicalUpdateService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +23,7 @@ class ClinicalUpdateController extends Controller
 {
     public function __construct(
         protected ClinicalUpdateService $clinicalUpdateService,
+        protected AuditService $auditService,
     ) {
     }
 
@@ -126,13 +128,36 @@ class ClinicalUpdateController extends Controller
             ], null, 200)->header('Idempotent-Replayed', 'true');
         }
 
-        Log::channel('audit')->info('clinical_update.created', [
-            'actor_doctor_id' => $author->doctor_id,
-            'patient_id' => $update->patient_id,
-            'update_id' => $update->update_id,
-            'is_correction' => $update->corrects_update_id !== null,
-            'ip' => $request->ip(),
-        ]);
+        $this->auditService->record(
+            event: 'clinical_update.created',
+            actorDoctorId: $author->doctor_id,
+            targetType: 'clinical_update',
+            targetId: $update->update_id,
+            metadata: [
+                'patient_id' => $update->patient_id,
+                'is_correction' => $update->corrects_update_id !== null,
+                'is_urgent' => (bool) $update->is_urgent,
+                'observations_count' => $update->observations->count(),
+                'has_content' => $update->content !== null,
+            ],
+            ipAddress: $request->ip(),
+        );
+
+        if ($update->is_urgent) {
+            $this->auditService->record(
+                event: 'clinical_update.flagged_urgent',
+                actorDoctorId: $author->doctor_id,
+                targetType: 'clinical_update',
+                targetId: $update->update_id,
+                metadata: [
+                    'patient_id' => $update->patient_id,
+                    'is_correction' => $update->corrects_update_id !== null,
+                    'observations_count' => $update->observations->count(),
+                ],
+                ipAddress: $request->ip(),
+                level: 'warning',
+            );
+        }
 
         return ApiResponse::success([
             'update' => new ClinicalUpdateResource($update),

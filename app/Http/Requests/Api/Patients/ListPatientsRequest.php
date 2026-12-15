@@ -30,10 +30,13 @@ class ListPatientsRequest extends FormRequest
     {
         /** @var list<string> $allowedGenders */
         $allowedGenders = config('hospital.genders', ['male', 'female']);
+        /** @var list<string> $allowedStatuses */
+        $allowedStatuses = config('hospital.patient_statuses', ['admitted', 'transferred', 'discharged']);
 
         return [
             'search' => ['sometimes', 'nullable', 'string', 'max:100'],
             'gender' => ['sometimes', 'nullable', 'string', Rule::in($allowedGenders)],
+            'status' => ['sometimes', 'nullable', 'string', Rule::in($allowedStatuses)],
             'direction' => ['sometimes', 'nullable', 'string', Rule::in(['asc', 'desc'])],
             'per_page' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:50'],
             'page' => ['sometimes', 'nullable', 'integer', 'min:1'],

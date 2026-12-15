@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Contracts\GoogleIdTokenVerifier;
+use App\Models\AuditLog;
 use App\Models\ClinicalUpdate;
 use App\Models\Doctor;
 use App\Models\Patient;
+use App\Policies\AuditLogPolicy;
 use App\Policies\ClinicalUpdatePolicy;
 use App\Policies\DoctorPolicy;
 use App\Policies\PatientPolicy;
@@ -41,6 +43,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Patient::class, PatientPolicy::class);
         Gate::policy(Doctor::class, DoctorPolicy::class);
         Gate::policy(ClinicalUpdate::class, ClinicalUpdatePolicy::class);
+        Gate::policy(AuditLog::class, AuditLogPolicy::class);
 
         Scramble::configure()
             ->withDocumentTransformers([

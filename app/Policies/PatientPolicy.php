@@ -48,4 +48,13 @@ class PatientPolicy
     {
         return $user->isAdmin();
     }
+
+    /**
+     * Determine whether the doctor can record a patient admission status transition.
+     * Any active authenticated doctor (including admins) may record transitions.
+     */
+    public function changeStatus(Doctor $user, ?Patient $patient = null): bool
+    {
+        return true;
+    }
 }

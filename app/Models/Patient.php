@@ -33,6 +33,20 @@ class Patient extends Model
         'full_name',
         'date_of_birth',
         'gender',
+        'status',
+        'admitted_at',
+        'status_changed_at',
+        'transfer_destination',
+        'status_note',
+    ];
+
+    /**
+     * Default attribute values for newly instantiated models.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'status' => 'admitted',
     ];
 
     /**
@@ -44,6 +58,8 @@ class Patient extends Model
     {
         return [
             'date_of_birth' => 'date:Y-m-d',
+            'admitted_at' => 'datetime',
+            'status_changed_at' => 'datetime',
         ];
     }
 
@@ -62,5 +78,21 @@ class Patient extends Model
     public function clinicalUpdates(): HasMany
     {
         return $this->hasMany(ClinicalUpdate::class, 'patient_id', 'patient_id');
+    }
+
+    /**
+     * @return HasMany<PatientStatusEvent, $this>
+     */
+    public function statusEvents(): HasMany
+    {
+        return $this->hasMany(PatientStatusEvent::class, 'patient_id', 'patient_id');
+    }
+
+    /**
+     * @return HasMany<ClinicalObservation, $this>
+     */
+    public function clinicalObservations(): HasMany
+    {
+        return $this->hasMany(ClinicalObservation::class, 'patient_id', 'patient_id');
     }
 }

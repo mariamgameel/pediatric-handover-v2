@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert } from '@/components/Alert';
-import { en } from '@/i18n/en';
+import { useI18n } from '@/i18n/I18nContext';
 import { env } from '@/lib/env';
 import { loadGoogleIdentityServices } from '@/lib/googleIdentity';
 
@@ -20,6 +20,7 @@ export function GoogleSignInButton({
   callbackRef.current = onCredential;
 
   const [loadError, setLoadError] = useState(false);
+  const { t } = useI18n();
 
   useEffect(() => {
     if (!env.isGoogleAuthEnabled) {
@@ -69,7 +70,7 @@ export function GoogleSignInButton({
   return (
     <div className="space-y-2">
       {loadError ? (
-        <Alert variant="warning">{en.auth.google.sdkError}</Alert>
+        <Alert variant="warning">{t.auth.google.sdkError}</Alert>
       ) : (
         <div
           className={disabled ? 'pointer-events-none opacity-60' : undefined}

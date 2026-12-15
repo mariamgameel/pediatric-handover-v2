@@ -89,13 +89,61 @@ export interface AdminDoctor {
 
 export type Gender = 'male' | 'female';
 
+export type PatientAdmissionStatus = 'admitted' | 'transferred' | 'discharged';
+
 export interface Patient {
   patient_id: string;
   full_name: string;
   date_of_birth: string;
   gender: Gender;
+  status?: PatientAdmissionStatus;
+  admitted_at?: string | null;
+  status_changed_at?: string | null;
+  transfer_destination?: string | null;
+  status_note?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface PatientStatusEvent {
+  event_id: string;
+  patient_id: string;
+  from_status: PatientAdmissionStatus | null;
+  to_status: PatientAdmissionStatus;
+  effective_at: string;
+  destination: string | null;
+  note: string | null;
+  changed_by: {
+    doctor_id: string;
+    full_name: string;
+    is_deactivated: boolean;
+  };
+  created_at: string;
+}
+
+export type ObservationType =
+  | 'temperature'
+  | 'heart_rate'
+  | 'respiratory_rate'
+  | 'oxygen_saturation'
+  | 'blood_pressure_systolic'
+  | 'blood_pressure_diastolic'
+  | 'weight';
+
+export interface ClinicalObservation {
+  observation_id: string;
+  type: ObservationType;
+  value: number;
+  unit: string;
+  observed_at: string;
+  created_at: string;
+}
+
+export interface ClinicalObservationInput {
+  type: ObservationType;
+  value: number;
+  unit: string;
+  observed_at?: string;
 }
 
 interface ClinicalUpdateAuthor {
@@ -116,7 +164,10 @@ interface ClinicalUpdateCorrection {
 export interface ClinicalUpdate {
   update_id: string;
   patient_id: string;
-  content: string;
+  content: string | null;
+  is_urgent?: boolean;
+  urgency_reason?: string | null;
+  observations?: ClinicalObservation[];
   author: ClinicalUpdateAuthor;
   corrects_update_id: string | null;
   created_at: string;
@@ -135,6 +186,21 @@ export interface DoctorDirectoryEntry {
   doctor_id: string;
   full_name: string;
   is_deactivated: boolean;
+}
+
+export type AuditTargetType = 'doctor' | 'patient' | 'clinical_update' | 'audit_log';
+
+export interface AuditLogEntry {
+  audit_id: string;
+  event: string;
+  actor_doctor_id: string | null;
+  actor_name: string | null;
+  target_type: AuditTargetType | null;
+  target_id: string | null;
+  metadata: Record<string, unknown> | null;
+  ip_address: string | null;
+  request_id: string | null;
+  created_at: string;
 }
 
 export interface PagePaginationMeta {

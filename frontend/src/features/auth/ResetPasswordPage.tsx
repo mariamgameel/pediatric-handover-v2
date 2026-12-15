@@ -14,7 +14,7 @@ import { Button } from '@/components/Button';
 import { FormField } from '@/components/FormField';
 import { RateLimitBanner } from '@/components/RateLimitBanner';
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
-import { en } from '@/i18n/en';
+import { getCurrentDictionary, useI18n } from '@/i18n/I18nContext';
 import { setSessionNotice } from '@/lib/session';
 import { emailSchema, passwordSchema, resetCodeSchema } from '@/lib/validation';
 import { AuthLayout } from './AuthLayout';
@@ -24,10 +24,12 @@ const resetPasswordSchema = z
     email: emailSchema,
     code: resetCodeSchema,
     password: passwordSchema,
-    password_confirmation: z.string().min(1, en.validation.required),
+    password_confirmation: z
+      .string()
+      .min(1, { error: () => getCurrentDictionary().validation.required }),
   })
   .refine((data) => data.password === data.password_confirmation, {
-    message: en.validation.passwordConfirmMismatch,
+    error: () => getCurrentDictionary().validation.passwordConfirmMismatch,
     path: ['password_confirmation'],
   });
 
@@ -40,6 +42,7 @@ interface ResetLocationState {
 export function ResetPasswordPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { t } = useI18n();
   const state = location.state as ResetLocationState | null;
 
   const [formError, setFormError] = useState<string | null>(null);
@@ -95,15 +98,15 @@ export function ResetPasswordPage() {
 
   return (
     <AuthLayout
-      title={en.auth.resetPassword.title}
-      subtitle={en.auth.resetPassword.subtitle}
+      title={t.auth.resetPassword.title}
+      subtitle={t.auth.resetPassword.subtitle}
       footer={
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
           <Link
             to="/forgot-password"
             className="font-medium text-clinical-700 hover:underline dark:text-clinical-400"
           >
-            {en.auth.resetPassword.requestNewCodeLink}
+            {t.auth.resetPassword.requestNewCodeLink}
           </Link>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
             ·
@@ -112,22 +115,23 @@ export function ResetPasswordPage() {
             to="/login"
             className="font-semibold text-clinical-700 hover:underline dark:text-clinical-400"
           >
-            {en.auth.resetPassword.backToLogin}
+            {t.auth.resetPassword.backToLogin}
           </Link>
         </div>
       }
     >
       <div className="space-y-4">
-        <Alert variant="info">{en.auth.resetPassword.codeHintBanner}</Alert>
+        <Alert variant="info">{t.auth.resetPassword.codeHintBanner}</Alert>
 
         <RateLimitBanner secondsRemaining={cooldown.secondsRemaining} />
         {formError && <Alert variant="error">{formError}</Alert>}
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
           <FormField
-            label={en.auth.resetPassword.emailLabel}
+            label={t.auth.resetPassword.emailLabel}
             type="email"
-            placeholder={en.auth.resetPassword.emailPlaceholder}
+            dir="ltr"
+            placeholder={t.auth.resetPassword.emailPlaceholder}
             autoComplete="email"
             required
             error={errors.email?.message}
@@ -135,11 +139,12 @@ export function ResetPasswordPage() {
           />
 
           <FormField
-            label={en.auth.resetPassword.codeLabel}
+            label={t.auth.resetPassword.codeLabel}
             type="text"
+            dir="ltr"
             inputMode="numeric"
             maxLength={6}
-            placeholder={en.auth.resetPassword.codePlaceholder}
+            placeholder={t.auth.resetPassword.codePlaceholder}
             autoComplete="one-time-code"
             className="font-mono tracking-[0.25em]"
             required
@@ -148,9 +153,9 @@ export function ResetPasswordPage() {
           />
 
           <FormField
-            label={en.auth.resetPassword.passwordLabel}
+            label={t.auth.resetPassword.passwordLabel}
             type="password"
-            hint={en.auth.resetPassword.passwordHint}
+            hint={t.auth.resetPassword.passwordHint}
             autoComplete="new-password"
             allowPasswordToggle
             required
@@ -159,7 +164,7 @@ export function ResetPasswordPage() {
           />
 
           <FormField
-            label={en.auth.resetPassword.passwordConfirmLabel}
+            label={t.auth.resetPassword.passwordConfirmLabel}
             type="password"
             autoComplete="new-password"
             allowPasswordToggle
@@ -172,10 +177,10 @@ export function ResetPasswordPage() {
             type="submit"
             fullWidth
             isLoading={isSubmitting}
-            loadingText={en.auth.resetPassword.submitting}
+            loadingText={t.auth.resetPassword.submitting}
             disabled={cooldown.isLocked}
           >
-            {en.auth.resetPassword.submit}
+            {t.auth.resetPassword.submit}
           </Button>
         </form>
       </div>

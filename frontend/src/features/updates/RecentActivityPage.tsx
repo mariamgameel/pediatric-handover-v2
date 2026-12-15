@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { type InfiniteData, useInfiniteQuery } from '@tanstack/react-query';
 import {
   Activity,
+  AlertTriangle,
   ArrowUpRight,
   Calendar,
   Clock,
@@ -25,9 +26,11 @@ import { RateLimitBanner } from '@/components/RateLimitBanner';
 import { EmptyState, ErrorState, Skeleton } from '@/components/StateViews';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
-import { en, formatMessage } from '@/i18n/en';
+import { formatMessage } from '@/i18n/en';
+import { useI18n } from '@/i18n/I18nContext';
 import { formatHospitalDateTime } from '@/lib/datetime';
 import { env } from '@/lib/env';
+import { ObservationChips } from './ObservationChips';
 
 const PER_PAGE = 20;
 
@@ -35,8 +38,9 @@ type SincePreset = 'all' | '24h' | '7d' | 'custom';
 type RecentPage = ApiResponseResult<RecentClinicalUpdate[], CursorPaginationMeta>;
 
 function ActivitySkeleton() {
+  const { t } = useI18n();
   return (
-    <div className="space-y-3" aria-busy="true" aria-label={en.app.loading}>
+    <div className="space-y-3" aria-busy="true" aria-label={t.app.loading}>
       {Array.from({ length: 4 }).map((_, idx) => (
         <div
           key={idx}
@@ -56,18 +60,46 @@ function ActivitySkeleton() {
 }
 
 function RecentActivityCard({ update }: { update: RecentClinicalUpdate }) {
+  const { t } = useI18n();
   const isCorrection = update.corrects_update_id !== null;
+  const isUrgent = Boolean(update.is_urgent);
   const correctionsCount = update.corrections_count ?? 0;
 
   return (
     <article
       className={[
         'rounded-xl border bg-white p-4 shadow-2xs sm:p-5 dark:bg-slate-900',
-        isCorrection
-          ? 'border-s-4 border-slate-200 border-s-purple-500 dark:border-slate-800 dark:border-s-purple-400'
-          : 'border-slate-200 dark:border-slate-800',
+        isUrgent
+          ? 'border-s-4 border-red-300 border-s-red-600 dark:border-red-800 dark:border-s-red-500'
+          : isCorrection
+            ? 'border-s-4 border-slate-200 border-s-purple-500 dark:border-slate-800 dark:border-s-purple-400'
+            : 'border-slate-200 dark:border-slate-800',
       ].join(' ')}
     >
+      {/* Prominent urgent attention banner */}
+      {isUrgent && (
+        <div
+          role="status"
+          className="mb-3 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-950 dark:border-red-800 dark:bg-red-950/60 dark:text-red-100"
+        >
+          <div className="flex items-center gap-1.5 font-bold uppercase tracking-wide text-red-800 dark:text-red-300">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t.updates.urgentBadge}</span>
+          </div>
+          {update.urgency_reason && (
+            <p
+              dir="auto"
+              className="mt-1 text-sm font-medium text-red-950 dark:text-red-100"
+            >
+              <span className="font-semibold">
+                {t.updates.urgentReasonPrefix}
+              </span>{' '}
+              {update.urgency_reason}
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Patient link bar */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-slate-800">
         <Link
@@ -75,11 +107,14 @@ function RecentActivityCard({ update }: { update: RecentClinicalUpdate }) {
           className="group inline-flex min-h-[36px] flex-wrap items-center gap-2 rounded-md text-sm font-semibold text-clinical-800 transition-colors hover:text-clinical-600 dark:text-clinical-300 dark:hover:text-clinical-200"
         >
           <span className="group-hover:underline">{update.patient.full_name}</span>
-          <span className="rounded bg-clinical-50 px-2 py-0.5 font-mono text-xs font-medium text-clinical-800 dark:bg-clinical-950/70 dark:text-clinical-200">
+          <bdi
+            dir="ltr"
+            className="rounded bg-clinical-50 px-2 py-0.5 font-mono text-xs font-medium text-clinical-800 dark:bg-clinical-950/70 dark:text-clinical-200"
+          >
             {update.patient.patient_id}
-          </span>
+          </bdi>
           <ArrowUpRight
-            className="h-4 w-4 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+            className="h-4 w-4 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 rtl:-scale-x-100"
             aria-hidden="true"
           />
         </Link>
@@ -98,50 +133,73 @@ function RecentActivityCard({ update }: { update: RecentClinicalUpdate }) {
         <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
           {update.author.full_name}
         </span>
-        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+        <bdi
+          dir="ltr"
+          className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+        >
           {update.author.doctor_id}
-        </span>
+        </bdi>
 
         {update.author.is_deactivated && (
           <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
             <UserX className="h-3 w-3" aria-hidden="true" />
-            <span>{en.updates.authorDeactivatedBadge}</span>
+            <span>{t.updates.authorDeactivatedBadge}</span>
           </span>
         )}
 
         {isCorrection && (
           <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-[11px] font-semibold text-purple-800 dark:bg-purple-950 dark:text-purple-200">
             <GitBranch className="h-3 w-3" aria-hidden="true" />
-            <span>{en.updates.correctionBadge}</span>
+            <span>{t.updates.correctionBadge}</span>
           </span>
         )}
 
         {correctionsCount > 0 && (
           <span className="inline-flex items-center rounded-full border border-purple-200 bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-900 dark:border-purple-800 dark:bg-purple-950/60 dark:text-purple-200">
-            {formatMessage(en.updates.correctedBadge, { count: correctionsCount })}
+            {formatMessage(t.updates.correctedBadge, { count: correctionsCount })}
+          </span>
+        )}
+
+        {!update.content && (
+          <span className="inline-flex items-center rounded-full bg-clinical-100 px-2 py-0.5 text-[11px] font-semibold text-clinical-800 dark:bg-clinical-900 dark:text-clinical-200">
+            {t.updates.observationsOnlyBadge}
           </span>
         )}
       </div>
 
       {update.corrects_update_id && (
         <p className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-medium text-purple-900 dark:border-purple-800 dark:bg-purple-950/60 dark:text-purple-200">
-          <CornerDownRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <CornerDownRight
+            className="h-3.5 w-3.5 shrink-0 rtl:scale-x-[-1]"
+            aria-hidden="true"
+          />
           <span>
-            {en.updates.correctsPrefix}{' '}
-            <span className="font-mono">{update.corrects_update_id}</span>
+            {t.updates.correctsPrefix}{' '}
+            <bdi dir="ltr" className="font-mono">
+              {update.corrects_update_id}
+            </bdi>
           </span>
         </p>
       )}
 
       {/* Plain-text clinical update body only */}
-      <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800 dark:text-slate-200">
-        {update.content}
-      </p>
+      {update.content && (
+        <p
+          dir="auto"
+          className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800 dark:text-slate-200"
+        >
+          {update.content}
+        </p>
+      )}
+
+      {/* Structured observations */}
+      <ObservationChips observations={update.observations} />
     </article>
   );
 }
 
 export function RecentActivityPage() {
+  const { t } = useI18n();
   const { doctor } = useAuth();
   const cooldown = useRateLimitCooldown();
 
@@ -149,6 +207,7 @@ export function RecentActivityPage() {
   const [presetSinceIso, setPresetSinceIso] = useState<string>('');
   const [customSinceInput, setCustomSinceInput] = useState<string>('');
   const [onlyMine, setOnlyMine] = useState(false);
+  const [urgentOnly, setUrgentOnly] = useState(false);
 
   const effectiveSinceIso = useMemo(() => {
     if (sincePreset === 'all') return undefined;
@@ -165,8 +224,9 @@ export function RecentActivityPage() {
       per_page: PER_PAGE,
       since: effectiveSinceIso,
       doctor_id: onlyMine && doctor ? doctor.doctor_id : undefined,
+      urgent_only: urgentOnly ? true : undefined,
     }),
-    [effectiveSinceIso, onlyMine, doctor],
+    [effectiveSinceIso, onlyMine, doctor, urgentOnly],
   );
 
   const recentQuery = useInfiniteQuery<
@@ -213,7 +273,7 @@ export function RecentActivityPage() {
     return list;
   }, [recentQuery.data]);
 
-  const hasActiveFilters = sincePreset !== 'all' || onlyMine;
+  const hasActiveFilters = sincePreset !== 'all' || onlyMine || urgentOnly;
 
   const handleSincePresetChange = (next: SincePreset) => {
     setSincePreset(next);
@@ -233,6 +293,7 @@ export function RecentActivityPage() {
     setPresetSinceIso('');
     setCustomSinceInput('');
     setOnlyMine(false);
+    setUrgentOnly(false);
   };
 
   return (
@@ -240,15 +301,15 @@ export function RecentActivityPage() {
       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-            {en.activity.title}
+            {t.activity.title}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            {en.activity.subtitle}
+            {t.activity.subtitle}
           </p>
         </div>
 
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          {formatMessage(en.patients.hospitalTimeNotice, {
+          {formatMessage(t.patients.hospitalTimeNotice, {
             timezone: env.hospitalTimezone,
           })}
         </p>
@@ -256,14 +317,14 @@ export function RecentActivityPage() {
 
       {/* Filters */}
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="flex-1 space-y-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+          <div className="min-w-[160px] flex-1 space-y-1">
             <label
               htmlFor="activity-since-preset"
               className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300"
             >
               <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{en.updates.filterSinceLabel}</span>
+              <span>{t.updates.filterSinceLabel}</span>
             </label>
             <select
               id="activity-since-preset"
@@ -273,20 +334,20 @@ export function RecentActivityPage() {
               }
               className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-clinical-600 focus:ring-2 focus:ring-clinical-600/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-clinical-400"
             >
-              <option value="all">{en.updates.filterSinceAll}</option>
-              <option value="24h">{en.updates.filterSince24h}</option>
-              <option value="7d">{en.updates.filterSince7d}</option>
-              <option value="custom">{en.updates.filterSinceCustom}</option>
+              <option value="all">{t.updates.filterSinceAll}</option>
+              <option value="24h">{t.updates.filterSince24h}</option>
+              <option value="7d">{t.updates.filterSince7d}</option>
+              <option value="custom">{t.updates.filterSinceCustom}</option>
             </select>
           </div>
 
           {sincePreset === 'custom' && (
-            <div className="flex-1 space-y-1">
+            <div className="min-w-[200px] flex-1 space-y-1">
               <label
                 htmlFor="activity-since-custom"
                 className="block text-xs font-medium text-slate-700 dark:text-slate-300"
               >
-                {en.updates.filterSinceInputLabel}
+                {t.updates.filterSinceInputLabel}
               </label>
               <input
                 id="activity-since-custom"
@@ -299,6 +360,16 @@ export function RecentActivityPage() {
           )}
 
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant={urgentOnly ? 'danger' : 'secondary'}
+              onClick={() => setUrgentOnly((prev) => !prev)}
+              aria-pressed={urgentOnly}
+              leftIcon={<AlertTriangle className="h-4 w-4" aria-hidden="true" />}
+            >
+              {t.updates.filterUrgentOnly}
+            </Button>
+
             {doctor && (
               <Button
                 type="button"
@@ -307,7 +378,7 @@ export function RecentActivityPage() {
                 aria-pressed={onlyMine}
                 leftIcon={<Filter className="h-4 w-4" aria-hidden="true" />}
               >
-                {en.updates.filterOnlyMine}
+                {t.updates.filterOnlyMine}
               </Button>
             )}
 
@@ -318,7 +389,7 @@ export function RecentActivityPage() {
                 onClick={clearFilters}
                 leftIcon={<X className="h-4 w-4" aria-hidden="true" />}
               >
-                {en.updates.filterClear}
+                {t.updates.filterClear}
               </Button>
             )}
           </div>
@@ -331,7 +402,7 @@ export function RecentActivityPage() {
         <ActivitySkeleton />
       ) : recentQuery.isError ? (
         <ErrorState
-          title={en.activity.errorTitle}
+          title={t.activity.errorTitle}
           message={getErrorMessage(recentQuery.error)}
           onRetry={() => void recentQuery.refetch()}
           retryDisabled={cooldown.isLocked}
@@ -341,25 +412,25 @@ export function RecentActivityPage() {
           icon={<Activity className="h-6 w-6" aria-hidden="true" />}
           title={
             hasActiveFilters
-              ? en.activity.emptyFilteredTitle
-              : en.activity.emptyTitle
+              ? t.activity.emptyFilteredTitle
+              : t.activity.emptyTitle
           }
           description={
             hasActiveFilters
-              ? en.activity.emptyFilteredDescription
-              : en.activity.emptyDescription
+              ? t.activity.emptyFilteredDescription
+              : t.activity.emptyDescription
           }
           action={
             hasActiveFilters ? (
               <Button variant="secondary" onClick={clearFilters}>
-                {en.updates.filterClear}
+                {t.updates.filterClear}
               </Button>
             ) : undefined
           }
         />
       ) : (
         <div className="space-y-3">
-          <ol className="space-y-3" aria-label={en.activity.title}>
+          <ol className="space-y-3" aria-label={t.activity.title}>
             {updates.map((update) => (
               <li key={update.update_id}>
                 <RecentActivityCard update={update} />
@@ -373,14 +444,14 @@ export function RecentActivityPage() {
                 variant="secondary"
                 onClick={() => void recentQuery.fetchNextPage()}
                 isLoading={recentQuery.isFetchingNextPage}
-                loadingText={en.updates.loadingMore}
+                loadingText={t.updates.loadingMore}
                 disabled={cooldown.isLocked}
               >
-                {en.updates.loadMore}
+                {t.updates.loadMore}
               </Button>
             ) : (
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {en.updates.endOfTimeline}
+                {t.updates.endOfTimeline}
               </p>
             )}
           </div>

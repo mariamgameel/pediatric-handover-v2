@@ -9,11 +9,14 @@ use App\Models\Doctor;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class PasswordResetService
 {
+    public function __construct(
+        protected AuditService $auditService,
+    ) {
+    }
     public const CODE_TTL_MINUTES = 15;
 
     public const MAX_ATTEMPTS = 5;
@@ -40,11 +43,14 @@ class PasswordResetService
             // Equalize bcrypt work to reduce timing side-channels
             Hash::make('000000');
 
-            Log::channel('audit')->info('auth.password_reset.requested', [
-                'email_hash' => $emailHash,
-                'eligible' => false,
-                'ip' => $ip,
-            ]);
+            $this->auditService->record(
+                event: 'auth.password_reset.requested',
+                actorDoctorId: null,
+                targetType: 'doctor',
+                targetId: null,
+                metadata: ['email_hash' => $emailHash, 'eligible' => false],
+                ipAddress: $ip,
+            );
 
             return;
         }
@@ -74,12 +80,14 @@ class PasswordResetService
             expiresInMinutes: self::CODE_TTL_MINUTES,
         );
 
-        Log::channel('audit')->info('auth.password_reset.requested', [
-            'doctor_id' => $doctor->doctor_id,
-            'email_hash' => $emailHash,
-            'eligible' => true,
-            'ip' => $ip,
-        ]);
+        $this->auditService->record(
+            event: 'auth.password_reset.requested',
+            actorDoctorId: $doctor->doctor_id,
+            targetType: 'doctor',
+            targetId: $doctor->doctor_id,
+            metadata: ['email_hash' => $emailHash, 'eligible' => true],
+            ipAddress: $ip,
+        );
     }
 
     /**
@@ -151,22 +159,31 @@ class PasswordResetService
         });
 
         if (! $outcome['ok']) {
-            Log::channel('audit')->warning('auth.password_reset.failed', [
-                'doctor_id' => $outcome['doctor_id'] ?? null,
-                'email_hash' => $emailHash,
-                'reason' => $outcome['reason'] ?? 'invalid',
-                'ip' => $ip,
-            ]);
+            $this->auditService->record(
+                event: 'auth.password_reset.failed',
+                actorDoctorId: $outcome['doctor_id'] ?? null,
+                targetType: 'doctor',
+                targetId: $outcome['doctor_id'] ?? null,
+                metadata: [
+                    'email_hash' => $emailHash,
+                    'reason' => $outcome['reason'] ?? 'invalid',
+                ],
+                ipAddress: $ip,
+                level: 'warning',
+            );
 
             throw ValidationException::withMessages([
                 'code' => ['The password reset code is invalid or has expired.'],
             ]);
         }
 
-        Log::channel('audit')->info('auth.password_reset.succeeded', [
-            'doctor_id' => $outcome['doctor_id'] ?? null,
-            'ip' => $ip,
-        ]);
+        $this->auditService->record(
+            event: 'auth.password_reset.succeeded',
+            actorDoctorId: $outcome['doctor_id'] ?? null,
+            targetType: 'doctor',
+            targetId: $outcome['doctor_id'] ?? null,
+            ipAddress: $ip,
+        );
     }
 
     private function tokenTable(): string
