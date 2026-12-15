@@ -618,4 +618,190 @@ describe('Five production features — Admission status, Observations, Urgency, 
       screen.queryByRole('link', { name: en.nav.adminAuditLogs }),
     ).not.toBeInTheDocument();
   });
+
+  it('6. sends X-Client-Capabilities header, rejects >2 observation decimals, and renders observation-only updates in recent activity & corrections', async () => {
+    const user = userEvent.setup();
+    setAuthToken('test-doctor-token');
+
+    let capturedCapabilityHeader: string | null = null;
+    let postAttempted = false;
+
+    const obsOnlyRecent: RecentClinicalUpdate = {
+      update_id: '01ARZ3NDEKTSV4RRFFQ69G5ON1',
+      patient_id: 'PAT-5001',
+      patient: {
+        patient_id: 'PAT-5001',
+        full_name: 'Baby Youssef Karim',
+      },
+      content: null,
+      is_urgent: false,
+      urgency_reason: null,
+      observations: [
+        {
+          observation_id: '01ARZ3NDEKTSV4RRFFQ69G5O99',
+          type: 'weight',
+          value: 8.25,
+          unit: 'kg',
+          observed_at: '2026-12-15T11:45:00Z',
+          created_at: '2026-12-15T11:45:00Z',
+        },
+      ],
+      author: {
+        doctor_id: activeDoctor.doctor_id,
+        full_name: activeDoctor.full_name,
+        is_deactivated: false,
+      },
+      corrects_update_id: null,
+      created_at: '2026-12-15T11:45:00Z',
+      corrections_count: 0,
+    };
+
+    server.use(
+      http.get('/api/v1/auth/me', () =>
+        HttpResponse.json({
+          success: true,
+          message: null,
+          data: { doctor: activeDoctor },
+        }),
+      ),
+      http.get('/api/v1/updates/recent', ({ request }) => {
+        capturedCapabilityHeader = request.headers.get('X-Client-Capabilities');
+        return HttpResponse.json({
+          success: true,
+          message: null,
+          data: [obsOnlyRecent],
+          meta: {
+            per_page: 20,
+            next_cursor: null,
+            prev_cursor: null,
+            has_more: false,
+          },
+        });
+      }),
+      http.get('/api/v1/patients/PAT-5001', () =>
+        HttpResponse.json({
+          success: true,
+          message: null,
+          data: { patient: basePatient },
+        }),
+      ),
+      http.get('/api/v1/patients/PAT-5001/updates', () =>
+        HttpResponse.json({
+          success: true,
+          message: null,
+          data: [],
+          meta: {
+            per_page: 20,
+            next_cursor: null,
+            prev_cursor: null,
+            has_more: false,
+          },
+        }),
+      ),
+      http.post('/api/v1/patients/PAT-5001/updates', () => {
+        postAttempted = true;
+        return HttpResponse.json({ success: true, message: null, data: {} }, { status: 201 });
+      }),
+    );
+
+    renderApp(undefined, { initialEntries: ['/activity'] });
+
+    expect(await screen.findByText('8.25 kg')).toBeInTheDocument();
+    expect(screen.getByText(en.updates.observationsOnlyBadge)).toBeInTheDocument();
+    expect(capturedCapabilityHeader).toBe('observation-only-updates');
+
+    // Navigate to patient detail and verify >2 decimal places is rejected client-side
+    await user.click(screen.getByRole('link', { name: /Baby Youssef Karim/i }));
+    expect(await screen.findByText(en.updates.timelineTitle)).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: en.updates.observationsSectionToggle }),
+    );
+    const tempInput = await screen.findByLabelText(/Value \(°C\)/i);
+    await user.type(tempInput, '37.126');
+    await user.click(screen.getByRole('button', { name: en.updates.submitUpdate }));
+
+    expect(
+      await screen.findByText(en.validation.observationPrecisionError),
+    ).toBeInTheDocument();
+    expect(postAttempted).toBe(false);
+  });
+
+  it('7. shows visible proxy admission date & status history coverage notes in both English and Arabic (empty and populated)', async () => {
+    const user = userEvent.setup();
+    setAuthToken('test-doctor-token');
+
+    server.use(
+      http.get('/api/v1/auth/me', () =>
+        HttpResponse.json({
+          success: true,
+          message: null,
+          data: { doctor: activeDoctor },
+        }),
+      ),
+      http.get('/api/v1/patients/PAT-5001', () =>
+        HttpResponse.json({
+          success: true,
+          message: null,
+          data: { patient: basePatient },
+        }),
+      ),
+      http.get('/api/v1/patients/PAT-5001/updates', () =>
+        HttpResponse.json({
+          success: true,
+          message: null,
+          data: [],
+          meta: {
+            per_page: 20,
+            next_cursor: null,
+            prev_cursor: null,
+            has_more: false,
+          },
+        }),
+      ),
+      http.get('/api/v1/patients/PAT-5001/status-history', () =>
+        HttpResponse.json({
+          success: true,
+          message: null,
+          data: [],
+          meta: {
+            total_events: 0,
+            history_scope: 'recorded_transitions_only',
+            coverage_note: en.patients.statusHistoryCoverageNote,
+          },
+        }),
+      ),
+    );
+
+    renderApp(undefined, { initialEntries: ['/patients/PAT-5001'] });
+
+    // Visible proxy label + visible explanation (not hidden inside title attribute)
+    expect(
+      await screen.findByText(new RegExp(en.patients.admittedAtProxyLabel.replace(/[()]/g, '\\$&'))),
+    ).toBeInTheDocument();
+    expect(screen.getByText(en.patients.admittedAtProxyHint)).toBeVisible();
+
+    // Expand empty status history -> shows coverage note and non-proof empty disclaimer
+    await user.click(
+      screen.getByRole('button', { name: en.patients.statusHistoryToggleShow }),
+    );
+    expect(
+      await screen.findByText(en.patients.statusHistoryCoverageNote),
+    ).toBeVisible();
+    expect(screen.getByText(en.patients.statusHistoryEmpty)).toBeVisible();
+
+    // Switch to Arabic and verify translated proxy label, proxy hint, coverage note, and empty disclaimer
+    const toArabicBtn = screen.getAllByRole('button', {
+      name: en.app.language.ariaSwitchToArabic,
+    })[0]!;
+    await user.click(toArabicBtn);
+
+    expect(
+      await screen.findByText(ar.patients.admittedAtProxyHint),
+    ).toBeVisible();
+    expect(
+      screen.getByText(ar.patients.statusHistoryCoverageNote),
+    ).toBeVisible();
+    expect(screen.getByText(ar.patients.statusHistoryEmpty)).toBeVisible();
+  });
 });

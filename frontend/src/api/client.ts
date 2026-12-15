@@ -75,6 +75,8 @@ function defaultCodeForStatus(status: number): string {
       return 'conflict';
     case 422:
       return 'validation_failed';
+    case 426:
+      return 'client_upgrade_required';
     case 429:
       return 'too_many_requests';
     case 503:
@@ -99,6 +101,7 @@ export async function apiRequest<T, M = undefined>(
 
   const headers = new Headers({
     Accept: 'application/json',
+    'X-Client-Capabilities': 'observation-only-updates',
   });
 
   if (body !== undefined) {

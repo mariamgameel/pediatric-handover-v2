@@ -10,6 +10,8 @@ use App\Models\ClinicalUpdate;
 use App\Models\Doctor;
 use App\Models\Patient;
 use App\Support\DatabaseErrors;
+use App\Support\DecimalValue;
+use App\Support\IsoTimestamp;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\QueryException;
@@ -87,7 +89,7 @@ class ClinicalUpdateService
             }
 
             try {
-                $now = now()->utc();
+                $now = now()->utc()->startOfSecond();
 
                 $update = new ClinicalUpdate();
                 $update->patient_id = $patient->patient_id;
@@ -103,7 +105,7 @@ class ClinicalUpdateService
 
                 foreach ($incomingObservations as $obs) {
                     $observedAt = ! empty($obs['observed_at'])
-                        ? Carbon::parse((string) $obs['observed_at'])->utc()
+                        ? IsoTimestamp::parseToUtcSecond((string) $obs['observed_at'])
                         : $now;
 
                     ClinicalObservation::create([
@@ -111,7 +113,7 @@ class ClinicalUpdateService
                         'patient_id' => $patient->patient_id,
                         'doctor_id' => $author->doctor_id,
                         'type' => strtolower(trim((string) $obs['type'])),
-                        'value' => number_format((float) $obs['value'], 2, '.', ''),
+                        'value' => DecimalValue::formatTwoDecimals($obs['value']),
                         'unit' => trim((string) $obs['unit']),
                         'observed_at' => $observedAt,
                         'created_at' => $now,
@@ -268,23 +270,31 @@ class ClinicalUpdateService
             /** @var ClinicalObservation $saved */
             $saved = $existingObs[$idx];
             $incomingType = strtolower(trim((string) ($obs['type'] ?? '')));
-            $incomingValue = number_format((float) ($obs['value'] ?? 0), 2, '.', '');
+            $incomingValue = DecimalValue::formatTwoDecimals($obs['value'] ?? '0');
+            $savedValue = DecimalValue::formatTwoDecimals($saved->value);
             $incomingUnit = trim((string) ($obs['unit'] ?? ''));
 
             if (
                 $saved->type !== $incomingType
-                || number_format((float) $saved->value, 2, '.', '') !== $incomingValue
+                || $savedValue !== $incomingValue
                 || $saved->unit !== $incomingUnit
             ) {
                 return false;
             }
 
             if (! empty($obs['observed_at'])) {
-                $incomingObservedAt = Carbon::parse((string) $obs['observed_at'])->utc();
-                if ($saved->observed_at === null || ! $saved->observed_at->equalTo($incomingObservedAt)) {
+                $incomingObservedAt = IsoTimestamp::parseToUtcSecond((string) $obs['observed_at']);
+                if (
+                    $saved->observed_at === null
+                    || ! $saved->observed_at->copy()->utc()->startOfSecond()->equalTo($incomingObservedAt)
+                ) {
                     return false;
                 }
-            } elseif ($saved->observed_at !== null && $existing->created_at !== null && ! $saved->observed_at->equalTo($existing->created_at)) {
+            } elseif (
+                $saved->observed_at !== null
+                && $existing->created_at !== null
+                && ! $saved->observed_at->copy()->utc()->startOfSecond()->equalTo($existing->created_at->copy()->utc()->startOfSecond())
+            ) {
                 return false;
             }
         }

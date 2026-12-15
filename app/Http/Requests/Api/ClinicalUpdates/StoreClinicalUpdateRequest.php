@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Requests\Api\ClinicalUpdates;
 
 use App\Models\ClinicalUpdate;
-use Carbon\Carbon;
+use App\Support\DecimalValue;
+use App\Support\IsoTimestamp;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -171,36 +172,53 @@ class StoreClinicalUpdateRequest extends FormRequest
                         );
                     }
 
-                    if (isset($obs['value']) && is_numeric($obs['value'])) {
-                        $numericVal = (float) $obs['value'];
-                        if ($numericVal < (float) $spec['min'] || $numericVal > (float) $spec['max']) {
+                    if (isset($obs['value']) && $obs['value'] !== '') {
+                        $canonicalValue = DecimalValue::toCanonicalInputString($obs['value']);
+                        if ($canonicalValue === null) {
                             $validator->errors()->add(
                                 "observations.{$index}.value",
-                                "The value for {$type} must be between {$spec['min']} and {$spec['max']} {$spec['unit']}."
+                                "The value for {$type} must be a decimal number with at most 2 decimal places."
                             );
+                        } else {
+                            $scaledVal = DecimalValue::toHundredths($canonicalValue);
+                            $scaledMin = DecimalValue::toHundredths($spec['min']);
+                            $scaledMax = DecimalValue::toHundredths($spec['max']);
+                            if ($scaledVal < $scaledMin || $scaledVal > $scaledMax) {
+                                $validator->errors()->add(
+                                    "observations.{$index}.value",
+                                    "The value for {$type} must be between {$spec['min']} and {$spec['max']} {$spec['unit']}."
+                                );
+                            }
                         }
                     }
 
                     if (isset($obs['observed_at']) && is_string($obs['observed_at']) && trim($obs['observed_at']) !== '') {
-                        try {
-                            $parsed = Carbon::parse($obs['observed_at'])->utc();
-                            if ($parsed->isAfter(now()->utc()->addMinutes(5))) {
-                                $validator->errors()->add(
-                                    "observations.{$index}.observed_at",
-                                    'The observation timestamp cannot be in the future.'
-                                );
-                            }
-                            if ($parsed->year < 1900) {
-                                $validator->errors()->add(
-                                    "observations.{$index}.observed_at",
-                                    'The observation timestamp is out of valid range.'
-                                );
-                            }
-                        } catch (Throwable) {
+                        if (! IsoTimestamp::hasExplicitTimezone($obs['observed_at'])) {
                             $validator->errors()->add(
                                 "observations.{$index}.observed_at",
-                                'The observation timestamp must be a valid ISO 8601 datetime.'
+                                IsoTimestamp::TIMEZONE_ERROR_MESSAGE
                             );
+                        } else {
+                            try {
+                                $parsed = IsoTimestamp::parseToUtcSecond($obs['observed_at']);
+                                if ($parsed->isAfter(now()->utc()->addMinutes(5))) {
+                                    $validator->errors()->add(
+                                        "observations.{$index}.observed_at",
+                                        'The observation timestamp cannot be in the future.'
+                                    );
+                                }
+                                if ($parsed->year < 1900) {
+                                    $validator->errors()->add(
+                                        "observations.{$index}.observed_at",
+                                        'The observation timestamp is out of valid range.'
+                                    );
+                                }
+                            } catch (Throwable) {
+                                $validator->errors()->add(
+                                    "observations.{$index}.observed_at",
+                                    IsoTimestamp::TIMEZONE_ERROR_MESSAGE
+                                );
+                            }
                         }
                     }
                 }

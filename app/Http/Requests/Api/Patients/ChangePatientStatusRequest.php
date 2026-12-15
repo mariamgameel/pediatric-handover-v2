@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Api\Patients;
 
 use App\Models\Patient;
-use Carbon\Carbon;
+use App\Support\IsoTimestamp;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -71,25 +71,32 @@ class ChangePatientStatusRequest extends FormRequest
         $validator->after(function (Validator $validator): void {
             $effectiveAt = $this->input('effective_at');
             if (is_string($effectiveAt) && trim($effectiveAt) !== '') {
-                try {
-                    $parsed = Carbon::parse($effectiveAt)->utc();
-                    if ($parsed->isAfter(now()->utc()->addMinutes(5))) {
-                        $validator->errors()->add(
-                            'effective_at',
-                            'The effective date/time cannot be in the future.'
-                        );
-                    }
-                    if ($parsed->year < 1900) {
-                        $validator->errors()->add(
-                            'effective_at',
-                            'The effective date/time is out of valid range.'
-                        );
-                    }
-                } catch (Throwable) {
+                if (! IsoTimestamp::hasExplicitTimezone($effectiveAt)) {
                     $validator->errors()->add(
                         'effective_at',
-                        'The effective date/time must be a valid ISO 8601 datetime.'
+                        IsoTimestamp::TIMEZONE_ERROR_MESSAGE
                     );
+                } else {
+                    try {
+                        $parsed = IsoTimestamp::parseToUtcSecond($effectiveAt);
+                        if ($parsed->isAfter(now()->utc()->addMinutes(5))) {
+                            $validator->errors()->add(
+                                'effective_at',
+                                'The effective date/time cannot be in the future.'
+                            );
+                        }
+                        if ($parsed->year < 1900) {
+                            $validator->errors()->add(
+                                'effective_at',
+                                'The effective date/time is out of valid range.'
+                            );
+                        }
+                    } catch (Throwable) {
+                        $validator->errors()->add(
+                            'effective_at',
+                            IsoTimestamp::TIMEZONE_ERROR_MESSAGE
+                        );
+                    }
                 }
             }
         });

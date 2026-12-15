@@ -25,9 +25,9 @@ return [
 
     'allowed_origins_patterns' => [],
 
-    'allowed_headers' => ['Accept', 'Authorization', 'Content-Type', 'Idempotency-Key', 'X-Requested-With'],
+    'allowed_headers' => ['Accept', 'Authorization', 'Content-Type', 'Idempotency-Key', 'X-Client-Capabilities', 'X-Client-Schema-Version', 'X-Requested-With'],
 
-    'exposed_headers' => ['Idempotent-Replayed', 'Retry-After', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-Request-Id'],
+    'exposed_headers' => ['Idempotent-Replayed', 'Retry-After', 'X-Contains-Observation-Only-Updates', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-Request-Id', 'X-Required-Client-Capabilities'],
 
     'max_age' => 600,
 

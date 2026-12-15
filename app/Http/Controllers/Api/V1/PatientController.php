@@ -185,6 +185,12 @@ class PatientController extends Controller
         /** @var list<array<string, mixed>> $items */
         $items = PatientStatusEventResource::collection($events)->resolve();
 
-        return ApiResponse::success($items);
+        $meta = [
+            'total_events' => count($items),
+            'history_scope' => 'recorded_transitions_only',
+            'coverage_note' => 'Status history includes transitions recorded since admission-status tracking began. An empty history does not indicate that no earlier admissions or transfers occurred.',
+        ];
+
+        return ApiResponse::success($items, null, 200, $meta);
     }
 }

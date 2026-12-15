@@ -14,6 +14,7 @@ use App\Models\Doctor;
 use App\Services\AuditService;
 use App\Services\ClinicalUpdateService;
 use App\Support\ApiResponse;
+use App\Support\ClientCapabilities;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -220,6 +221,11 @@ class ClinicalUpdateController extends Controller
         Gate::authorize('viewAny', ClinicalUpdate::class);
 
         $paginator = $this->clinicalUpdateService->paginateForPatient($patient_id, $request->validated());
+        $hasObservationOnly = ClientCapabilities::containsObservationOnlyUpdate($paginator->items());
+
+        if ($hasObservationOnly && ClientCapabilities::mustBlockObservationOnlyRead($request)) {
+            return $this->clientUpgradeRequiredResponse();
+        }
 
         Log::channel('audit')->info('clinical_updates.viewed', [
             'actor_doctor_id' => $request->user()?->doctor_id,
@@ -238,7 +244,14 @@ class ClinicalUpdateController extends Controller
             'has_more' => $paginator->hasMorePages(),
         ];
 
-        return ApiResponse::success($items, null, 200, $meta);
+        $response = ApiResponse::success($items, null, 200, $meta)
+            ->header('Vary', 'X-Client-Capabilities');
+
+        if ($hasObservationOnly) {
+            $response->header('X-Contains-Observation-Only-Updates', 'true');
+        }
+
+        return $response;
     }
 
     /**
@@ -296,6 +309,11 @@ class ClinicalUpdateController extends Controller
         Gate::authorize('viewAny', ClinicalUpdate::class);
 
         $paginator = $this->clinicalUpdateService->paginateRecent($request->validated());
+        $hasObservationOnly = ClientCapabilities::containsObservationOnlyUpdate($paginator->items());
+
+        if ($hasObservationOnly && ClientCapabilities::mustBlockObservationOnlyRead($request)) {
+            return $this->clientUpgradeRequiredResponse();
+        }
 
         Log::channel('audit')->info('clinical_updates.recent_viewed', [
             'actor_doctor_id' => $request->user()?->doctor_id,
@@ -313,7 +331,14 @@ class ClinicalUpdateController extends Controller
             'has_more' => $paginator->hasMorePages(),
         ];
 
-        return ApiResponse::success($items, null, 200, $meta);
+        $response = ApiResponse::success($items, null, 200, $meta)
+            ->header('Vary', 'X-Client-Capabilities');
+
+        if ($hasObservationOnly) {
+            $response->header('X-Contains-Observation-Only-Updates', 'true');
+        }
+
+        return $response;
     }
 
     /**
@@ -360,6 +385,11 @@ class ClinicalUpdateController extends Controller
 
         Gate::authorize('view', $update);
 
+        $hasObservationOnly = ClientCapabilities::containsObservationOnlyUpdate([$update]);
+        if ($hasObservationOnly && ClientCapabilities::mustBlockObservationOnlyRead($request)) {
+            return $this->clientUpgradeRequiredResponse();
+        }
+
         Log::channel('audit')->info('clinical_update.viewed', [
             'actor_doctor_id' => $request->user()?->doctor_id,
             'patient_id' => $update->patient_id,
@@ -367,8 +397,25 @@ class ClinicalUpdateController extends Controller
             'ip' => $request->ip(),
         ]);
 
-        return ApiResponse::success([
+        $response = ApiResponse::success([
             'update' => new ClinicalUpdateResource($update),
-        ]);
+        ])->header('Vary', 'X-Client-Capabilities');
+
+        if ($hasObservationOnly) {
+            $response->header('X-Contains-Observation-Only-Updates', 'true');
+        }
+
+        return $response;
+    }
+
+    private function clientUpgradeRequiredResponse(): JsonResponse
+    {
+        return ApiResponse::error(
+            'Your client version does not support observation-only clinical updates. Please upgrade your application to view this clinical record safely.',
+            'client_upgrade_required',
+            426
+        )
+            ->header('X-Required-Client-Capabilities', ClientCapabilities::OBSERVATION_ONLY_UPDATES)
+            ->header('Vary', 'X-Client-Capabilities');
     }
 }

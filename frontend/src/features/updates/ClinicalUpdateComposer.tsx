@@ -189,11 +189,17 @@ export function ClinicalUpdateComposer({
       }
 
       const def = OBSERVATION_CATALOG[row.type];
-      const num = Number(row.value.trim());
+      const trimmedVal = row.value.trim();
+      const num = Number(trimmedVal);
 
-      if (row.value.trim() === '' || Number.isNaN(num) || !Number.isFinite(num)) {
+      if (trimmedVal === '' || Number.isNaN(num) || !Number.isFinite(num)) {
         hasRowError = true;
         return { ...row, error: t.validation.observationValueRequired };
+      }
+
+      if (!/^-?(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/.test(trimmedVal)) {
+        hasRowError = true;
+        return { ...row, error: t.validation.observationPrecisionError };
       }
 
       if (num < def.min || num > def.max) {

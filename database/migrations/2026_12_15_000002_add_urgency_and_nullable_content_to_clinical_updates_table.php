@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class () extends Migration {
@@ -29,11 +30,23 @@ return new class () extends Migration {
     /**
      * Reverse the migrations.
      *
-     * Rollback note: reverting `content` to NOT NULL requires that no observation-only
-     * rows with NULL content exist in `clinical_updates`.
+     * SAFETY BOUNDARY: Once observation-only updates (`content IS NULL`) exist in
+     * `clinical_updates`, this migration CANNOT be reversed safely through `migrate:rollback`.
+     * Never coerce NULL content to an empty string or delete clinical records to force a rollback;
+     * apply a forward fix instead. This pre-check aborts BEFORE dropping any index or column so
+     * urgency data and schema remain completely intact.
      */
     public function down(): void
     {
+        $nullContentCount = DB::table('clinical_updates')->whereNull('content')->count();
+
+        if ($nullContentCount > 0) {
+            throw new RuntimeException(
+                "Cannot safely roll back migration 2026_12_15_000002: {$nullContentCount} observation-only clinical update(s) have NULL content. "
+                . 'Do not coerce NULL to empty strings, discard urgency data, or delete clinical records; apply a forward fix instead.'
+            );
+        }
+
         Schema::table('clinical_updates', function (Blueprint $table): void {
             $table->dropIndex('idx_clinical_updates_urgent_created');
             $table->dropIndex('idx_clinical_updates_patient_urgent_created');

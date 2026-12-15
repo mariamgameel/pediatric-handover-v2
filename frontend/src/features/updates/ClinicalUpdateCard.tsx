@@ -172,12 +172,25 @@ function CorrectionsPanel({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0 space-y-0.5">
-                  <p className="font-medium text-slate-900 dark:text-slate-100">
-                    {item.author.full_name}{' '}
-                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                      (<bdi dir="ltr">{item.author.doctor_id}</bdi>)
-                    </span>
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="font-medium text-slate-900 dark:text-slate-100">
+                      {item.author.full_name}{' '}
+                      <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        (<bdi dir="ltr">{item.author.doctor_id}</bdi>)
+                      </span>
+                    </p>
+                    {item.is_urgent && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">
+                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                        <span>{t.updates.urgentBadge}</span>
+                      </span>
+                    )}
+                    {item.content === null && (
+                      <span className="inline-flex items-center rounded-full bg-clinical-100 px-1.5 py-0.5 text-[10px] font-semibold text-clinical-800 dark:bg-clinical-900 dark:text-clinical-200">
+                        {t.updates.observationsOnlyBadge}
+                      </span>
+                    )}
+                  </div>
                   <p className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                     <bdi dir="ltr" className="font-mono">
                       {item.update_id}

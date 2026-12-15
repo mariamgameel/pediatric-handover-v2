@@ -16,6 +16,7 @@ import {
   FilePlus2,
   Filter,
   History,
+  Info,
   MessageSquareText,
   X,
 } from 'lucide-react';
@@ -143,68 +144,85 @@ function StatusHistoryPanel({ patientId }: { patientId: string }) {
 
   const events = historyQuery.data?.data ?? [];
 
-  if (events.length === 0) {
-    return (
-      <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-        {t.patients.statusHistoryEmpty}
-      </p>
-    );
-  }
-
   return (
-    <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-        {t.patients.statusHistoryTitle}
-      </h3>
-      <ol className="space-y-2">
-        {events.map((ev) => (
-          <li
-            key={ev.event_id}
-            className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-800/40"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-slate-900 dark:text-slate-100">
-                {formatMessage(t.patients.statusTransitionArrow, {
-                  from: statusLabel(ev.from_status),
-                  to: statusLabel(ev.to_status),
-                })}
-              </span>
-              <time
-                dateTime={ev.effective_at}
-                className="text-slate-600 dark:text-slate-400"
-              >
-                {formatHospitalDateTime(ev.effective_at)}
-              </time>
-            </div>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600 dark:text-slate-400">
-              <span>
-                {formatMessage(t.patients.statusChangedBy, {
-                  doctor: ev.changed_by.full_name || ev.changed_by.doctor_id,
-                })}{' '}
-                (<bdi dir="ltr" className="font-mono">{ev.changed_by.doctor_id}</bdi>)
-              </span>
-              {ev.destination && (
-                <span>
-                  {t.patients.transferDestinationLabel}:{' '}
-                  <strong className="text-slate-800 dark:text-slate-200">
-                    {ev.destination}
-                  </strong>
+    <div className="mt-3 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+      <div className="space-y-1">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+          {t.patients.statusHistoryTitle}
+        </h3>
+        <p className="flex items-start gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+          <span>{t.patients.statusHistoryCoverageNote}</span>
+        </p>
+      </div>
+
+      {events.length === 0 ? (
+        <p className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
+          {t.patients.statusHistoryEmpty}
+        </p>
+      ) : (
+        <ol className="space-y-2">
+          {events.map((ev) => (
+            <li
+              key={ev.event_id}
+              className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-800/40"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {formatMessage(t.patients.statusTransitionArrow, {
+                    from: statusLabel(ev.from_status),
+                    to: statusLabel(ev.to_status),
+                  })}
                 </span>
+                <time
+                  dateTime={ev.effective_at}
+                  className="text-slate-600 dark:text-slate-400"
+                >
+                  {formatHospitalDateTime(ev.effective_at)}
+                </time>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600 dark:text-slate-400">
+                <span>
+                  {formatMessage(t.patients.statusChangedBy, {
+                    doctor: ev.changed_by.full_name || ev.changed_by.doctor_id,
+                  })}{' '}
+                  (<bdi dir="ltr" className="font-mono">{ev.changed_by.doctor_id}</bdi>)
+                </span>
+                {ev.destination && (
+                  <span>
+                    {t.patients.transferDestinationLabel}:{' '}
+                    <strong className="text-slate-800 dark:text-slate-200">
+                      {ev.destination}
+                    </strong>
+                  </span>
+                )}
+              </div>
+              {ev.note && (
+                <p
+                  dir="auto"
+                  className="mt-1 whitespace-pre-wrap text-slate-700 dark:text-slate-300"
+                >
+                  {ev.note}
+                </p>
               )}
-            </div>
-            {ev.note && (
-              <p
-                dir="auto"
-                className="mt-1 whitespace-pre-wrap text-slate-700 dark:text-slate-300"
-              >
-                {ev.note}
-              </p>
-            )}
-          </li>
-        ))}
-      </ol>
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
+}
+
+function isProxyAdmissionDate(patient: Patient): boolean {
+  if (!patient.admitted_at || patient.status_changed_at) {
+    return false;
+  }
+  const admittedMs = Date.parse(patient.admitted_at);
+  const createdMs = Date.parse(patient.created_at);
+  if (Number.isNaN(admittedMs) || Number.isNaN(createdMs)) {
+    return false;
+  }
+  return Math.abs(admittedMs - createdMs) <= 1000;
 }
 
 function PatientHeader({
@@ -220,6 +238,7 @@ function PatientHeader({
   const isMale = patient.gender === 'male';
   const age = formatPediatricAge(patient.date_of_birth);
   const dob = formatHospitalDate(patient.date_of_birth);
+  const isProxyAdmittedAt = isProxyAdmissionDate(patient);
 
   return (
     <header className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
@@ -264,33 +283,48 @@ function PatientHeader({
           {(patient.admitted_at ||
             patient.transfer_destination ||
             patient.status_note) && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-slate-600 dark:text-slate-400">
-              {patient.admitted_at && (
-                <span title={t.patients.admittedAtProxyHint}>
-                  {t.patients.admittedAtLabel}:{' '}
-                  <strong className="font-medium text-slate-800 dark:text-slate-200">
-                    {formatHospitalDateTime(patient.admitted_at)}
-                  </strong>
-                </span>
-              )}
-              {patient.status_changed_at && (
-                <span>
-                  {t.patients.statusChangedAtLabel}:{' '}
-                  {formatHospitalDateTime(patient.status_changed_at)}
-                </span>
-              )}
-              {patient.transfer_destination && (
-                <span>
-                  {t.patients.transferDestinationLabel}:{' '}
-                  <strong className="font-medium text-slate-800 dark:text-slate-200">
-                    {patient.transfer_destination}
-                  </strong>
-                </span>
-              )}
-              {patient.status_note && (
-                <span dir="auto">
-                  {t.patients.statusNoteLabel}: {patient.status_note}
-                </span>
+            <div className="space-y-1 pt-1 text-xs text-slate-600 dark:text-slate-400">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {patient.admitted_at && (
+                  <span>
+                    {isProxyAdmittedAt
+                      ? t.patients.admittedAtProxyLabel
+                      : t.patients.admittedAtLabel}
+                    :{' '}
+                    <strong className="font-medium text-slate-800 dark:text-slate-200">
+                      {formatHospitalDateTime(patient.admitted_at)}
+                    </strong>
+                  </span>
+                )}
+                {patient.status_changed_at && (
+                  <span>
+                    {t.patients.statusChangedAtLabel}:{' '}
+                    {formatHospitalDateTime(patient.status_changed_at)}
+                  </span>
+                )}
+                {patient.transfer_destination && (
+                  <span>
+                    {t.patients.transferDestinationLabel}:{' '}
+                    <strong className="font-medium text-slate-800 dark:text-slate-200">
+                      {patient.transfer_destination}
+                    </strong>
+                  </span>
+                )}
+                {patient.status_note && (
+                  <span dir="auto">
+                    {t.patients.statusNoteLabel}: {patient.status_note}
+                  </span>
+                )}
+              </div>
+
+              {isProxyAdmittedAt && (
+                <p className="flex items-start gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  <Info
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>{t.patients.admittedAtProxyHint}</span>
+                </p>
               )}
             </div>
           )}

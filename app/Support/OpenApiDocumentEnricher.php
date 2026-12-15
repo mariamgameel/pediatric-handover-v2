@@ -30,8 +30,9 @@ class OpenApiDocumentEnricher
             '- **Envelope:** Every response uses `{ "success": true, "message": string|null, "data": ..., "meta"?: {...} }` on success, and `{ "success": false, "message": string, "error": { "code": string, "details"?: {...} }, "errors"?: {...}, "meta"?: {...} }` on error.',
             '- **Authentication:** Stateless Laravel Sanctum Bearer tokens (`Authorization: Bearer <token>`, 24-hour TTL). Click **Authorize** and enter your Bearer token to test protected endpoints.',
             '- **Google Sign-In (Web & Mobile):** `POST /auth/google` and `POST /profile/link-google` verify Google OpenID Connect `id_token` JWTs directly (not Firebase Auth tokens). New Google users receive `422 doctor_id_required` with `meta: { email, name }` and resubmit with `doctor_id` to enter pending admin approval (`202`).',
-            '- **Timestamps & Timezone:** All API timestamps are UTC ISO-8601 (`...Z`). Clients display them in the hospital timezone (`Africa/Cairo`).',
-            '- **Immutability:** Clinical updates are strictly append-only plain text (never render as HTML). Mistakes are fixed by posting a correction (`corrects_update_id`, allowed only for the original author or an admin, and never on another correction).',
+            '- **Timestamps & Timezone:** All API timestamps are UTC ISO-8601 (`...Z`). Client-supplied timestamps (`observed_at`, `effective_at`, `admitted_at`) MUST include an explicit timezone offset (`Z` or `±HH:MM`); timezone-free values are rejected with `422`. Clients display timestamps in the hospital timezone (`Africa/Cairo`).',
+            '- **Immutability & Observation-Only Updates:** Clinical updates, structured observations, status events, and audit logs are strictly append-only. Updates may include plain-text `content` (never render as HTML), structured `observations[]` (exact units, conservative pediatric ranges, max 2 decimal places), or observations alone (`content: null`). Mistakes are fixed by posting a correction (`corrects_update_id`, allowed only for the original author or an admin, and never on another correction).',
+            '- **Client Capability Negotiation:** Clients capable of rendering observation-only updates (`content: null` + `observations[]`) should send `X-Client-Capabilities: observation-only-updates`. Legacy text-only clients (`X-Client-Schema-Version: 1`, or any client without the capability when `HOSPITAL_REQUIRE_OBSERVATION_CAPABILITY=true`) receive `426 client_upgrade_required` on endpoints containing observation-only records instead of fabricated text or omitted vitals.',
             '- **Observability & Rate Limits:** Every response includes `X-Request-Id`. Rate-limited responses (`429 too_many_requests`) include `Retry-After`, `X-RateLimit-Limit`, and `X-RateLimit-Remaining`.',
         ]);
 
@@ -62,6 +63,7 @@ class OpenApiDocumentEnricher
         $components->addSchema('DoctorDirectoryResource', Schema::fromType($this->doctorDirectoryResourceType()));
         $components->addSchema('PatientResource', Schema::fromType($this->patientResourceType()));
         $components->addSchema('PatientStatusEventResource', Schema::fromType($this->patientStatusEventResourceType($components)));
+        $components->addSchema('PatientStatusHistoryMeta', Schema::fromType($this->patientStatusHistoryMetaType()));
         $components->addSchema('PatientSummary', Schema::fromType($this->patientSummaryType()));
         $components->addSchema('ClinicalUpdateAuthor', Schema::fromType($this->clinicalUpdateAuthorType()));
         $components->addSchema('ClinicalObservationResource', Schema::fromType($this->clinicalObservationResourceType()));
@@ -259,8 +261,9 @@ class OpenApiDocumentEnricher
                 $this->replaceResponses($operation, [
                     $this->successResponse(
                         200,
-                        'Chronological append-only admission status transition history for the patient (newest first).',
-                        (new ArrayType())->setItems($this->ref('PatientStatusEventResource', $components))
+                        'Chronological append-only admission status transition history recorded since admission-status tracking began (newest first). An empty list does not indicate that no earlier admissions or transfers occurred.',
+                        (new ArrayType())->setItems($this->ref('PatientStatusEventResource', $components)),
+                        $this->ref('PatientStatusHistoryMeta', $components)
                     ),
                     $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
                     $this->errorResponse(404, 'Patient not found (`not_found`).', $components),
@@ -324,43 +327,49 @@ class OpenApiDocumentEnricher
 
             case 'GET /patients/{patient_id}/updates':
                 $operation->tags = ['Clinical Updates'];
+                $this->ensureClientCapabilityHeader($operation);
                 $this->replaceResponses($operation, [
                     $this->successResponse(
                         200,
-                        'Cursor-paginated clinical updates for a patient (newest first).',
+                        'Cursor-paginated clinical updates for a patient (newest first). Observation-only updates return `content: null` alongside `observations[]`.',
                         (new ArrayType())->setItems($this->ref('ClinicalUpdateResource', $components)),
                         $this->ref('CursorMeta', $components)
                     ),
                     $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
                     $this->errorResponse(404, 'Patient not found (`not_found`).', $components),
                     $this->errorResponse(422, 'Invalid query parameters (`validation_failed`), including cursor > 512 chars or invalid `since`.', $components),
+                    $this->errorResponse(426, 'Client does not support observation-only clinical updates (`client_upgrade_required`). Send `X-Client-Capabilities: observation-only-updates` after updating the client.', $components),
                     $this->rateLimitResponse($components),
                 ]);
                 break;
 
             case 'GET /updates/recent':
                 $operation->tags = ['Clinical Updates'];
+                $this->ensureClientCapabilityHeader($operation);
                 $this->replaceResponses($operation, [
                     $this->successResponse(
                         200,
-                        'Cursor-paginated cross-patient clinical updates feed for shift handover (newest first).',
+                        'Cursor-paginated cross-patient clinical updates feed for shift handover (newest first). Observation-only updates return `content: null` alongside `observations[]`.',
                         (new ArrayType())->setItems($this->ref('RecentClinicalUpdateResource', $components)),
                         $this->ref('CursorMeta', $components)
                     ),
                     $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
                     $this->errorResponse(422, 'Invalid query parameters (`validation_failed`).', $components),
+                    $this->errorResponse(426, 'Client does not support observation-only clinical updates (`client_upgrade_required`). Send `X-Client-Capabilities: observation-only-updates` after updating the client.', $components),
                     $this->rateLimitResponse($components),
                 ]);
                 break;
 
             case 'GET /updates/{update_id}':
                 $operation->tags = ['Clinical Updates'];
+                $this->ensureClientCapabilityHeader($operation);
                 $this->replaceResponses($operation, [
-                    $this->successResponse(200, 'Single clinical update with its ordered `corrections[]` array.', $this->objectOf([
+                    $this->successResponse(200, 'Single clinical update with its ordered `corrections[]` array (each correction includes nullable `content`, `is_urgent`, `urgency_reason`, and `observations[]`).', $this->objectOf([
                         'update' => $this->ref('ClinicalUpdateResource', $components),
                     ])),
                     $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
                     $this->errorResponse(404, 'Clinical update not found (`not_found`).', $components),
+                    $this->errorResponse(426, 'Client does not support observation-only clinical updates (`client_upgrade_required`). Send `X-Client-Capabilities: observation-only-updates` after updating the client.', $components),
                     $this->rateLimitResponse($components),
                 ]);
                 break;
@@ -545,6 +554,23 @@ class OpenApiDocumentEnricher
         $operation->parameters[] = $param;
     }
 
+    private function ensureClientCapabilityHeader(Operation $operation): void
+    {
+        foreach ($operation->parameters as $param) {
+            if ($param instanceof Parameter && strcasecmp($param->name, 'X-Client-Capabilities') === 0 && $param->in === 'header') {
+                return;
+            }
+        }
+
+        $param = Parameter::make('X-Client-Capabilities', 'header')
+            ->required(false)
+            ->description('Comma-separated client capability tokens. Send `observation-only-updates` to declare support for clinical updates with `content: null` and `observations[]`.')
+            ->setSchema(Schema::fromType(new StringType()))
+            ->example('observation-only-updates');
+
+        $operation->parameters[] = $param;
+    }
+
     private function successResponse(int $status, string $description, ?Type $dataType, ?Type $metaType = null): Response
     {
         $envelope = (new ObjectType())
@@ -678,7 +704,7 @@ class OpenApiDocumentEnricher
             ->addProperty('date_of_birth', (new StringType())->format('date')->example('2025-09-14'))
             ->addProperty('gender', (new StringType())->enum(['male', 'female'])->example('male'))
             ->addProperty('status', (new StringType())->enum(['admitted', 'transferred', 'discharged'])->example('admitted'))
-            ->addProperty('admitted_at', (new StringType())->format('date-time')->nullable(true)->setDescription('UTC ISO-8601 admission timestamp. For pre-existing patients migrated before status tracking, backfilled from created_at as an approximate proxy date.'))
+            ->addProperty('admitted_at', (new StringType())->format('date-time')->nullable(true)->setDescription('UTC ISO-8601 admission timestamp. When `status_changed_at` is null and `admitted_at` equals `created_at`, this is an approximate registration-date proxy rather than a verified clinical admission time.'))
             ->addProperty('status_changed_at', (new StringType())->format('date-time')->nullable(true))
             ->addProperty('transfer_destination', (new StringType())->nullable(true)->example('PICU Ward B'))
             ->addProperty('status_note', (new StringType())->nullable(true))
@@ -704,6 +730,15 @@ class OpenApiDocumentEnricher
             ->addProperty('changed_by', $this->ref('ClinicalUpdateAuthor', $components))
             ->addProperty('created_at', (new StringType())->format('date-time')->example('2026-12-15T10:00:00Z'))
             ->setRequired(['event_id', 'patient_id', 'from_status', 'to_status', 'effective_at', 'destination', 'note', 'changed_by', 'created_at']);
+    }
+
+    private function patientStatusHistoryMetaType(): ObjectType
+    {
+        return (new ObjectType())
+            ->addProperty('total_events', (new IntegerType())->example(2))
+            ->addProperty('history_scope', (new StringType())->example('recorded_transitions_only'))
+            ->addProperty('coverage_note', (new StringType())->example('Status history includes transitions recorded since admission-status tracking began. An empty history does not indicate that no earlier admissions or transfers occurred.'))
+            ->setRequired(['total_events', 'history_scope', 'coverage_note']);
     }
 
     private function clinicalObservationResourceType(): ObjectType
@@ -755,9 +790,13 @@ class OpenApiDocumentEnricher
     {
         return (new ObjectType())
             ->addProperty('update_id', (new StringType())->example('01JFN5X0Q2M8T7R4V9W1Y3Z5AB'))
+            ->addProperty('content', (new StringType())->nullable(true)->setDescription('Plain text correction body, or null for observation-only corrections.'))
+            ->addProperty('is_urgent', (new BooleanType())->example(false))
+            ->addProperty('urgency_reason', (new StringType())->nullable(true)->example(null))
+            ->addProperty('observations', (new ArrayType())->setItems($this->ref('ClinicalObservationResource', $components)))
             ->addProperty('created_at', (new StringType())->format('date-time')->example('2026-12-15T10:15:00Z'))
             ->addProperty('author', $this->ref('ClinicalUpdateAuthor', $components))
-            ->setRequired(['update_id', 'created_at', 'author']);
+            ->setRequired(['update_id', 'content', 'is_urgent', 'urgency_reason', 'observations', 'created_at', 'author']);
     }
 
     private function clinicalUpdateResourceType(Components $components): ObjectType

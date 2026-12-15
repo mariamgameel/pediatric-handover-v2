@@ -20,6 +20,7 @@ export type ApiErrorCode =
   | 'doctor_not_deactivated'
   | 'doctor_already_approved'
   | 'doctor_is_deactivated'
+  | 'client_upgrade_required'
   | 'service_unavailable'
   | 'server_error'
   | 'method_not_allowed'
@@ -154,11 +155,21 @@ interface ClinicalUpdateAuthor {
 
 interface ClinicalUpdateCorrection {
   update_id: string;
+  content?: string | null;
+  is_urgent?: boolean;
+  urgency_reason?: string | null;
+  observations?: ClinicalObservation[];
   created_at: string;
   author: {
     doctor_id: string;
     full_name: string;
   };
+}
+
+export interface PatientStatusHistoryMeta {
+  total_events: number;
+  history_scope: string;
+  coverage_note: string;
 }
 
 export interface ClinicalUpdate {

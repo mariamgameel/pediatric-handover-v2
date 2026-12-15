@@ -179,6 +179,8 @@ Before every update:
    php artisan config:cache
    php artisan route:cache
    ```
+5. **Observation-only migration rollback boundary (`2026_12_15_000002`):** Once any observation-only clinical update (`content IS NULL`) exists in `clinical_updates`, migration `2026_12_15_000002_add_urgency_and_nullable_content_to_clinical_updates_table` **cannot be reversed safely through `php artisan migrate:rollback`**. Its `down()` method intentionally aborts with an error before dropping any index or column so urgency data is never lost and `NULL` clinical records are never coerced to empty strings or deleted. Use a forward fix instead (or restore a pre-migration database backup only during an immediate pre-traffic abort).
+6. **External / mobile client compatibility:** If any external mobile client has not yet been updated to accept `ClinicalUpdate.content: string | null` and render `observations[]`, upgrade that client to send `X-Client-Capabilities: observation-only-updates` and handle nullable content, then enable `HOSPITAL_REQUIRE_OBSERVATION_CAPABILITY=true` in `.env` so older builds receive a safe `426 client_upgrade_required` response on observation-only records rather than crashing or hiding vitals.
 
 ---
 

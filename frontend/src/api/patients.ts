@@ -6,6 +6,7 @@ import type {
   Patient,
   PatientAdmissionStatus,
   PatientStatusEvent,
+  PatientStatusHistoryMeta,
 } from './types';
 
 export interface ListPatientsParams {
@@ -89,8 +90,8 @@ export function changePatientStatus(
 export function getPatientStatusHistory(
   patientId: string,
   signal?: AbortSignal,
-): Promise<ApiResponseResult<PatientStatusEvent[]>> {
-  return apiRequest<PatientStatusEvent[]>(
+): Promise<ApiResponseResult<PatientStatusEvent[], PatientStatusHistoryMeta>> {
+  return apiRequest<PatientStatusEvent[], PatientStatusHistoryMeta>(
     `/patients/${encodeURIComponent(patientId)}/status-history`,
     {
       method: 'GET',

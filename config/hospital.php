@@ -113,4 +113,21 @@ return [
     */
     'api_docs_enabled' => filter_var(env('API_DOCS_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
     'api_docs_public' => filter_var(env('API_DOCS_PUBLIC', false), FILTER_VALIDATE_BOOLEAN),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Client Capability Enforcement for Observation-Only Updates
+    |--------------------------------------------------------------------------
+    |
+    | When enabled, read endpoints that would return a clinical update with
+    | `content = null` require `X-Client-Capabilities: observation-only-updates`,
+    | returning 426 `client_upgrade_required` to un-upgraded clients rather than
+    | letting them crash or hide observations. Clients declaring
+    | `X-Client-Schema-Version: 1` are always protected with 426 regardless.
+    |
+    */
+    'enforce_observation_only_client_capability' => filter_var(
+        env('HOSPITAL_REQUIRE_OBSERVATION_CAPABILITY', false),
+        FILTER_VALIDATE_BOOLEAN
+    ),
 ];

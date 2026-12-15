@@ -9,7 +9,7 @@ use App\Models\Doctor;
 use App\Models\Patient;
 use App\Models\PatientStatusEvent;
 use App\Support\DatabaseErrors;
-use Carbon\Carbon;
+use App\Support\IsoTimestamp;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
@@ -74,9 +74,10 @@ class PatientService
     public function create(array $data): Patient
     {
         $status = ! empty($data['status']) ? strtolower(trim((string) $data['status'])) : 'admitted';
+        $now = now()->utc()->startOfSecond();
         $admittedAt = ! empty($data['admitted_at'])
-            ? Carbon::parse((string) $data['admitted_at'])->utc()
-            : ($status === 'admitted' ? now()->utc() : null);
+            ? IsoTimestamp::parseToUtcSecond((string) $data['admitted_at'])
+            : ($status === 'admitted' ? $now : null);
 
         $transferDestination = $status === 'transferred' && isset($data['transfer_destination']) && trim((string) $data['transfer_destination']) !== ''
             ? trim((string) $data['transfer_destination'])
@@ -93,7 +94,7 @@ class PatientService
             'gender' => trim((string) $data['gender']),
             'status' => $status,
             'admitted_at' => $admittedAt,
-            'status_changed_at' => $status !== 'admitted' ? now()->utc() : null,
+            'status_changed_at' => $status !== 'admitted' ? $now : null,
             'transfer_destination' => $transferDestination,
             'status_note' => $statusNote,
         ]);
@@ -128,9 +129,9 @@ class PatientService
 
             $fromStatus = $patient->status;
             $toStatus = strtolower(trim((string) $data['status']));
-            $now = now()->utc();
+            $now = now()->utc()->startOfSecond();
             $effectiveAt = ! empty($data['effective_at'])
-                ? Carbon::parse((string) $data['effective_at'])->utc()
+                ? IsoTimestamp::parseToUtcSecond((string) $data['effective_at'])
                 : $now;
 
             $destination = $toStatus === 'transferred' && isset($data['transfer_destination']) && trim((string) $data['transfer_destination']) !== ''

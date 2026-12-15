@@ -59,7 +59,32 @@ class PatientRules
             ],
         ], self::baseRules(), [
             'status' => ['sometimes', 'nullable', 'string', Rule::in($allowedStatuses)],
-            'admitted_at' => ['sometimes', 'nullable', 'date', 'before_or_equal:' . now()->addMinutes(5)->toIso8601String()],
+            'admitted_at' => [
+                'sometimes',
+                'nullable',
+                'string',
+                static function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! is_string($value) || trim($value) === '') {
+                        return;
+                    }
+                    if (! IsoTimestamp::hasExplicitTimezone($value)) {
+                        $fail(IsoTimestamp::TIMEZONE_ERROR_MESSAGE);
+
+                        return;
+                    }
+                    try {
+                        $parsed = IsoTimestamp::parseToUtcSecond($value);
+                        if ($parsed->isAfter(now()->utc()->addMinutes(5))) {
+                            $fail('The admission date/time cannot be in the future.');
+                        }
+                        if ($parsed->year < 1900) {
+                            $fail('The admission date/time is out of valid range.');
+                        }
+                    } catch (\Throwable) {
+                        $fail(IsoTimestamp::TIMEZONE_ERROR_MESSAGE);
+                    }
+                },
+            ],
             'transfer_destination' => ['required_if:status,transferred', 'nullable', 'string', 'max:255'],
             'status_note' => ['sometimes', 'nullable', 'string', 'max:500'],
         ]);

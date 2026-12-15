@@ -174,6 +174,7 @@ export const ar: TranslationDictionary = {
     urgencyReasonMax: 'يجب ألا يتجاوز سبب الاستعجال 500 حرف.',
     transferDestinationRequired: 'وجهة النقل مطلوبة عند تحويل المريض.',
     observationValueRequired: 'أدخل قيمة رقمية صحيحة.',
+    observationPrecisionError: 'أدخل رقمين عشريين كحد أقصى.',
     observationRangeError: 'يجب أن تكون القيمة بين {min} و {max} {unit}.',
   },
   errors: {
@@ -202,6 +203,8 @@ export const ar: TranslationDictionary = {
     doctor_not_deactivated: 'حساب الطبيب غير معطل.',
     doctor_already_approved: 'حساب الطبيب تمت الموافقة عليه بالفعل.',
     doctor_is_deactivated: 'لا يمكن الموافقة على حساب طبيب معطل. قم باستعادة الحساب أولاً.',
+    client_upgrade_required:
+      'إصدار التطبيق الحالي لا يدعم عرض التحديثات السريرية التي تحتوي على قياسات فقط. يرجى تحديث الصفحة أو التطبيق.',
     service_unavailable: 'الخدمة غير متاحة مؤقتاً. يرجى المحاولة بعد قليل.',
     server_error: 'حدث خطأ غير متوقع في الخادم. يرجى المحاولة مرة أخرى.',
     network_error: 'تعذر الاتصال بالخادم. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.',
@@ -242,7 +245,9 @@ export const ar: TranslationDictionary = {
     statusTransferred: 'محوّل',
     statusDischarged: 'خروج',
     admittedAtLabel: 'تاريخ الدخول',
-    admittedAtProxyHint: 'للسجلات السابقة قد يمثل هذا التاريخ تاريخ التسجيل الأولي في النظام.',
+    admittedAtProxyLabel: 'تاريخ الدخول (تاريخ التسجيل التقريبي)',
+    admittedAtProxyHint:
+      'تاريخ تقريبي مأخوذ من وقت تسجيل ملف المريض، وليس وقت دخول سريري مُتحقَّق منه.',
     statusChangedAtLabel: 'آخر تحديث للحالة',
     transferDestinationLabel: 'وجهة التحويل',
     statusNoteLabel: 'ملاحظة الحالة',
@@ -257,9 +262,12 @@ export const ar: TranslationDictionary = {
     changingStatusSubmit: 'جاري تحديث الحالة...',
     statusChangedToast: 'تم تحديث حالة المريض بنجاح.',
     statusHistoryTitle: 'سجل حالات التنويم',
+    statusHistoryCoverageNote:
+      'يعرض تغييرات الحالة المسجلة منذ بدء تتبّع حالة الدخول. التغييرات السابقة قبل بدء التتبّع غير مدرجة.',
     statusHistoryToggleShow: 'عرض سجل الحالات',
     statusHistoryToggleHide: 'إخفاء سجل الحالات',
-    statusHistoryEmpty: 'لم يتم تسجيل أي تغييرات حالة بعد.',
+    statusHistoryEmpty:
+      'لم تُسجَّل أي تغييرات في الحالة منذ بدء تتبّع حالة الدخول. ولا يُعد ذلك دليلاً على عدم حدوث حالات دخول أو نقل سابقة.',
     statusHistoryError: 'تعذر تحميل سجل حالات المريض.',
     statusTransitionArrow: '{from} ← {to}',
     statusInitialLabel: 'أولي',

@@ -172,6 +172,7 @@ export const en = {
     urgencyReasonMax: 'Urgency reason must be 500 characters or fewer.',
     transferDestinationRequired: 'Transfer destination is required when transferring a patient.',
     observationValueRequired: 'Enter a valid numeric value.',
+    observationPrecisionError: 'Enter at most 2 decimal places.',
     observationRangeError: 'Value must be between {min} and {max} {unit}.',
   },
   errors: {
@@ -200,6 +201,8 @@ export const en = {
     doctor_not_deactivated: 'This doctor account is not deactivated.',
     doctor_already_approved: 'This doctor account is already approved.',
     doctor_is_deactivated: 'Cannot approve a deactivated doctor account. Restore the account first.',
+    client_upgrade_required:
+      'Your app version cannot display observation-only clinical updates. Please refresh or update the application.',
     service_unavailable: 'The service is temporarily unavailable. Please try again shortly.',
     server_error: 'An unexpected server error occurred. Please try again.',
     network_error: 'Unable to reach the server. Check your connection and try again.',
@@ -240,7 +243,9 @@ export const en = {
     statusTransferred: 'Transferred',
     statusDischarged: 'Discharged',
     admittedAtLabel: 'Admitted',
-    admittedAtProxyHint: 'For legacy records, this date may reflect initial registration.',
+    admittedAtProxyLabel: 'Admitted (registration-date proxy)',
+    admittedAtProxyHint:
+      'Approximate date derived from patient record creation, not a verified clinical admission time.',
     statusChangedAtLabel: 'Status updated',
     transferDestinationLabel: 'Transfer destination',
     statusNoteLabel: 'Status note',
@@ -255,9 +260,12 @@ export const en = {
     changingStatusSubmit: 'Updating status...',
     statusChangedToast: 'Patient status updated.',
     statusHistoryTitle: 'Admission status history',
+    statusHistoryCoverageNote:
+      'Shows transitions recorded since admission-status tracking began. Earlier transitions before tracking are not listed.',
     statusHistoryToggleShow: 'Show status history',
     statusHistoryToggleHide: 'Hide status history',
-    statusHistoryEmpty: 'No status transitions recorded yet.',
+    statusHistoryEmpty:
+      'No status transitions have been recorded since status tracking began. This does not indicate that no earlier admissions or transfers occurred.',
     statusHistoryError: 'Could not load admission status history.',
     statusTransitionArrow: '{from} → {to}',
     statusInitialLabel: 'Initial',

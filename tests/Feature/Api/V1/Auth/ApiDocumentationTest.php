@@ -141,7 +141,9 @@ class ApiDocumentationTest extends TestCase
             'DoctorDirectoryResource',
             'PatientResource',
             'PatientStatusEventResource',
+            'PatientStatusHistoryMeta',
             'ClinicalObservationResource',
+            'ClinicalUpdateCorrectionSummary',
             'ClinicalUpdateResource',
             'RecentClinicalUpdateResource',
             'AuditLogResource',
@@ -151,6 +153,18 @@ class ApiDocumentationTest extends TestCase
         ] as $schemaName) {
             $this->assertArrayHasKey($schemaName, $schemas, "Missing OpenAPI schema: {$schemaName}");
         }
+
+        // Correction summary schema includes nullable content, urgency, and observations
+        $correctionProps = $schemas['ClinicalUpdateCorrectionSummary']['properties'] ?? [];
+        $this->assertArrayHasKey('content', $correctionProps);
+        $this->assertArrayHasKey('is_urgent', $correctionProps);
+        $this->assertArrayHasKey('urgency_reason', $correctionProps);
+        $this->assertArrayHasKey('observations', $correctionProps);
+
+        // 426 client_upgrade_required documented on clinical update read endpoints
+        $this->assertArrayHasKey('426', $data['paths']['/patients/{patient_id}/updates']['get']['responses'] ?? []);
+        $this->assertArrayHasKey('426', $data['paths']['/updates/recent']['get']['responses'] ?? []);
+        $this->assertArrayHasKey('426', $data['paths']['/updates/{update_id}']['get']['responses'] ?? []);
 
         // New endpoints documented
         $this->assertArrayHasKey('/patients/{patient_id}/status', $data['paths']);
