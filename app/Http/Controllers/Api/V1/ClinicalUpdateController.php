@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\ClinicalUpdates\ListClinicalUpdatesRequest;
 use App\Http\Requests\Api\ClinicalUpdates\StoreClinicalUpdateRequest;
 use App\Http\Resources\ClinicalUpdateResource;
+use App\Http\Resources\RecentClinicalUpdateResource;
 use App\Models\ClinicalUpdate;
 use App\Models\Doctor;
 use App\Services\ClinicalUpdateService;
@@ -197,6 +198,75 @@ class ClinicalUpdateController extends Controller
 
         /** @var list<array<string, mixed>> $items */
         $items = ClinicalUpdateResource::collection($paginator->items())->resolve();
+
+        $meta = [
+            'per_page' => $paginator->perPage(),
+            'next_cursor' => $paginator->nextCursor()?->encode(),
+            'prev_cursor' => $paginator->previousCursor()?->encode(),
+            'has_more' => $paginator->hasMorePages(),
+        ];
+
+        return ApiResponse::success($items, null, 200, $meta);
+    }
+
+    /**
+     * List recent clinical updates across all patients for shift handover.
+     *
+     * Ordered newest first (created_at DESC, update_id DESC) using cursor pagination.
+     *
+     * @response 200 {
+     *   "success": true,
+     *   "message": null,
+     *   "data": [
+     *     {
+     *       "update_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+     *       "patient_id": "PAT-10001",
+     *       "patient": {
+     *         "patient_id": "PAT-10001",
+     *         "full_name": "Baby John Doe"
+     *       },
+     *       "content": "Patient vitals stable. Temperature 37.1 C.",
+     *       "author": {
+     *         "doctor_id": "DOC-10001",
+     *         "full_name": "Dr. Sarah Connor",
+     *         "is_deactivated": false
+     *       },
+     *       "corrects_update_id": null,
+     *       "created_at": "2026-11-24T18:00:00Z",
+     *       "corrections_count": 0
+     *     }
+     *   ],
+     *   "meta": {
+     *     "per_page": 20,
+     *     "next_cursor": "eyJpZCI6IjAxQVJaM05ERUtUU1Y0UlJGRlE2OUc1RkFWIiwiX3BvaW50c1RvTmV4dEl0ZW1zIjp0cnVlfQ",
+     *     "prev_cursor": null,
+     *     "has_more": false
+     *   }
+     * }
+     * @response 401 {
+     *   "success": false,
+     *   "message": "Unauthenticated.",
+     *   "error": { "code": "unauthenticated" }
+     * }
+     * @response 422 {
+     *   "success": false,
+     *   "message": "Validation failed.",
+     *   "error": { "code": "validation_failed" }
+     * }
+     * @response 429 {
+     *   "success": false,
+     *   "message": "Too many requests.",
+     *   "error": { "code": "too_many_requests" }
+     * }
+     */
+    public function recent(ListClinicalUpdatesRequest $request): JsonResponse
+    {
+        Gate::authorize('viewAny', ClinicalUpdate::class);
+
+        $paginator = $this->clinicalUpdateService->paginateRecent($request->validated());
+
+        /** @var list<array<string, mixed>> $items */
+        $items = RecentClinicalUpdateResource::collection($paginator->items())->resolve();
 
         $meta = [
             'per_page' => $paginator->perPage(),

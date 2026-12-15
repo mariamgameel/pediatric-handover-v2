@@ -42,7 +42,7 @@ class ClinicalUpdateRouteImmutabilityTest extends TestCase
     }
 
     /**
-     * Allow-list route guard: exactly three clinical update routes are registered, and none accept PUT/PATCH/DELETE.
+     * Allow-list route guard: only explicitly permitted clinical update routes are registered, and none accept PUT/PATCH/DELETE.
      */
     public function test_allow_list_strictly_restricts_clinical_update_routes(): void
     {
@@ -76,6 +76,8 @@ class ClinicalUpdateRouteImmutabilityTest extends TestCase
             ['method' => 'POST', 'name' => 'api.v1.patients.updates.store'],
             ['method' => 'GET', 'name' => 'api.v1.patients.updates.index'],
             ['method' => 'HEAD', 'name' => 'api.v1.patients.updates.index'],
+            ['method' => 'GET', 'name' => 'api.v1.updates.recent'],
+            ['method' => 'HEAD', 'name' => 'api.v1.updates.recent'],
             ['method' => 'GET', 'name' => 'api.v1.updates.show'],
             ['method' => 'HEAD', 'name' => 'api.v1.updates.show'],
         ];

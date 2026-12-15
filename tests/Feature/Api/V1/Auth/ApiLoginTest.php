@@ -41,6 +41,7 @@ class ApiLoginTest extends TestCase
                     'phone_number',
                     'is_admin',
                     'is_google_linked',
+                    'has_password',
                     'last_login_at',
                     'created_at',
                     'updated_at',
@@ -56,6 +57,7 @@ class ApiLoginTest extends TestCase
                     'doctor_id' => $doctor->doctor_id,
                     'email' => 'valid.doc@hospital.local',
                     'is_admin' => false,
+                    'has_password' => true,
                 ],
             ],
         ]);

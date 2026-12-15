@@ -48,7 +48,7 @@ class ApiGoogleAuthTest extends TestCase
             'data' => [
                 'token',
                 'token_type',
-                'doctor' => ['doctor_id', 'email', 'is_google_linked'],
+                'doctor' => ['doctor_id', 'email', 'is_google_linked', 'has_password'],
             ],
         ]);
         $response->assertJson([
@@ -59,6 +59,7 @@ class ApiGoogleAuthTest extends TestCase
                     'doctor_id' => $doctor->doctor_id,
                     'email' => 'google.user@hospital.local',
                     'is_google_linked' => true,
+                    'has_password' => true,
                 ],
             ],
         ]);
@@ -274,7 +275,7 @@ class ApiGoogleAuthTest extends TestCase
             'success',
             'message',
             'data' => [
-                'doctor' => ['doctor_id', 'email', 'is_admin', 'is_approved', 'is_google_linked'],
+                'doctor' => ['doctor_id', 'email', 'is_admin', 'is_approved', 'is_google_linked', 'has_password'],
             ],
         ]);
         $response->assertJsonMissingPath('data.token');
@@ -287,6 +288,7 @@ class ApiGoogleAuthTest extends TestCase
                     'is_admin' => false,
                     'is_approved' => false,
                     'is_google_linked' => true,
+                    'has_password' => false,
                 ],
             ],
         ]);

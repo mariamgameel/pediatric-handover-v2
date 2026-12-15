@@ -1,0 +1,152 @@
+export type ApiErrorCode =
+  | 'validation_failed'
+  | 'unauthenticated'
+  | 'forbidden'
+  | 'not_found'
+  | 'conflict'
+  | 'too_many_requests'
+  | 'account_pending_approval'
+  | 'invalid_credentials'
+  | 'invalid_token'
+  | 'unverified_email'
+  | 'account_exists_link_required'
+  | 'doctor_id_required'
+  | 'email_change_not_allowed'
+  | 'password_change_not_allowed'
+  | 'idempotency_key_conflict'
+  | 'patient_has_clinical_updates'
+  | 'cannot_deactivate_self'
+  | 'doctor_already_deactivated'
+  | 'doctor_not_deactivated'
+  | 'doctor_already_approved'
+  | 'doctor_is_deactivated'
+  | 'service_unavailable'
+  | 'server_error'
+  | 'method_not_allowed'
+  | 'http_error'
+  | 'network_error'
+  | 'unknown_error';
+
+export interface ApiSuccessEnvelope<T, M = undefined> {
+  success: true;
+  message: string | null;
+  data: T;
+  meta?: M;
+}
+
+export interface ApiErrorEnvelope {
+  success: false;
+  message: string;
+  error?: {
+    code?: string;
+    details?: Record<string, string[]>;
+  };
+  errors?: Record<string, string[]>;
+  meta?: Record<string, unknown>;
+}
+
+export interface ApiResponseResult<T, M = undefined> {
+  data: T;
+  message: string | null;
+  meta: M | undefined;
+  status: number;
+  idempotentReplayed: boolean;
+}
+
+export interface Doctor {
+  doctor_id: string;
+  full_name: string;
+  email: string;
+  phone_number: string | null;
+  is_admin: boolean;
+  is_approved: boolean;
+  is_google_linked: boolean;
+  has_password: boolean;
+  approved_at: string | null;
+  last_login_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AdminDoctorStatus = 'active' | 'pending' | 'deactivated';
+
+export interface AdminDoctor {
+  doctor_id: string;
+  full_name: string;
+  email: string;
+  phone_number: string | null;
+  is_admin: boolean;
+  status: AdminDoctorStatus;
+  has_password: boolean;
+  has_google: boolean;
+  approved_at: string | null;
+  last_login_at: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+  clinical_updates_count: number;
+}
+
+export type Gender = 'male' | 'female';
+
+export interface Patient {
+  patient_id: string;
+  full_name: string;
+  date_of_birth: string;
+  gender: Gender;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ClinicalUpdateAuthor {
+  doctor_id: string;
+  full_name: string;
+  is_deactivated: boolean;
+}
+
+export interface ClinicalUpdateCorrection {
+  update_id: string;
+  created_at: string;
+  author: {
+    doctor_id: string;
+    full_name: string;
+  };
+}
+
+export interface ClinicalUpdate {
+  update_id: string;
+  patient_id: string;
+  content: string;
+  author: ClinicalUpdateAuthor;
+  corrects_update_id: string | null;
+  created_at: string;
+  corrections_count?: number;
+  corrections?: ClinicalUpdateCorrection[];
+}
+
+export interface RecentClinicalUpdate extends ClinicalUpdate {
+  patient: {
+    patient_id: string;
+    full_name: string;
+  };
+}
+
+export interface DoctorDirectoryEntry {
+  doctor_id: string;
+  full_name: string;
+  is_deactivated: boolean;
+}
+
+export interface PagePaginationMeta {
+  current_page: number;
+  per_page: number;
+  total: number;
+  last_page: number;
+}
+
+export interface CursorPaginationMeta {
+  per_page: number;
+  next_cursor: string | null;
+  prev_cursor: string | null;
+  has_more: boolean;
+}

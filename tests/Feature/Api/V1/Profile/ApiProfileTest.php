@@ -67,6 +67,7 @@ class ApiProfileTest extends TestCase
                     'full_name' => 'Dr. Updated Name',
                     'email' => 'original@hospital.local',
                     'phone_number' => '+1234567890',
+                    'has_password' => true,
                 ],
             ],
         ]);

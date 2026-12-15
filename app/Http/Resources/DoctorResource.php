@@ -36,6 +36,7 @@ class DoctorResource extends JsonResource
             'is_admin' => $this->isAdmin(),
             'is_approved' => $this->isApproved(),
             'is_google_linked' => $this->google_id !== null,
+            'has_password' => $this->password !== null,
             'approved_at' => $this->approved_at?->toIso8601ZuluString(),
             'last_login_at' => $this->last_login_at?->toIso8601ZuluString(),
             'created_at' => $this->created_at?->toIso8601ZuluString(),

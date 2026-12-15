@@ -38,9 +38,44 @@ class ApiTokenManagementTest extends TestCase
                     'phone_number' => '+201111111111',
                     'is_admin' => false,
                     'is_google_linked' => false,
+                    'has_password' => true,
                 ],
             ],
         ]);
+    }
+
+    public function test_auth_me_returns_has_password_false_for_google_only_doctor_and_true_for_password_doctor(): void
+    {
+        $googleOnlyDoctor = Doctor::factory()->create([
+            'doctor_id' => 'DOC-GOOG-ONLY',
+            'email' => 'google.only@hospital.local',
+            'google_id' => 'google-sub-only-1',
+            'password' => null,
+        ]);
+
+        $passwordDoctor = Doctor::factory()->create([
+            'doctor_id' => 'DOC-PASS-001',
+            'email' => 'password.doc@hospital.local',
+            'google_id' => null,
+            'password' => 'Password123!',
+        ]);
+
+        $googleToken = $googleOnlyDoctor->createToken('test-device')->plainTextToken;
+        $passwordToken = $passwordDoctor->createToken('test-device')->plainTextToken;
+
+        $this->withHeader('Authorization', 'Bearer ' . $googleToken)
+            ->getJson('/api/v1/auth/me')
+            ->assertStatus(200)
+            ->assertJsonPath('data.doctor.is_google_linked', true)
+            ->assertJsonPath('data.doctor.has_password', false);
+
+        auth()->forgetGuards();
+
+        $this->withHeader('Authorization', 'Bearer ' . $passwordToken)
+            ->getJson('/api/v1/auth/me')
+            ->assertStatus(200)
+            ->assertJsonPath('data.doctor.is_google_linked', false)
+            ->assertJsonPath('data.doctor.has_password', true);
     }
 
     public function test_logout_revokes_only_the_current_token(): void

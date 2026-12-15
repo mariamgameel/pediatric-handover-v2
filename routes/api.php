@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\Admin\DoctorController as AdminDoctorController;
 use App\Http\Controllers\Api\V1\Admin\PatientController as AdminPatientController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ClinicalUpdateController;
+use App\Http\Controllers\Api\V1\DoctorDirectoryController;
 use App\Http\Controllers\Api\V1\PatientController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use Illuminate\Support\Facades\Route;
@@ -71,6 +72,10 @@ Route::prefix('v1')->group(function (): void {
                 ->name('api.v1.patients.show');
         });
 
+        Route::get('doctors/directory', [DoctorDirectoryController::class, 'index'])
+            ->middleware('throttle:api-patients-read')
+            ->name('api.v1.doctors.directory');
+
         $ulidPattern = '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}';
 
         // Clinical Updates routes
@@ -83,6 +88,10 @@ Route::prefix('v1')->group(function (): void {
             ->where('patient_id', $patientIdPattern)
             ->middleware('throttle:api-patients-read')
             ->name('api.v1.patients.updates.index');
+
+        Route::get('updates/recent', [ClinicalUpdateController::class, 'recent'])
+            ->middleware('throttle:api-patients-read')
+            ->name('api.v1.updates.recent');
 
         Route::get('updates/{update_id}', [ClinicalUpdateController::class, 'show'])
             ->where('update_id', $ulidPattern)

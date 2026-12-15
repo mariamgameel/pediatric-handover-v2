@@ -144,6 +144,37 @@ class ClinicalUpdateService
     }
 
     /**
+     * Get cursor-paginated recent updates across all patients for shift handover.
+     *
+     * @param array<string, mixed> $filters
+     * @return CursorPaginator<ClinicalUpdate>
+     */
+    public function paginateRecent(array $filters): CursorPaginator
+    {
+        $query = ClinicalUpdate::query()
+            ->with([
+                'doctor' => fn ($q) => $q->withTrashed(),
+                'patient',
+            ])
+            ->withCount('corrections');
+
+        if (! empty($filters['since'])) {
+            $since = Carbon::parse((string) $filters['since']);
+            $query->where('created_at', '>', $since);
+        }
+
+        if (! empty($filters['doctor_id'])) {
+            $query->where('doctor_id', (string) $filters['doctor_id']);
+        }
+
+        $query->orderBy('created_at', 'desc')->orderBy('update_id', 'desc');
+
+        $perPage = (int) ($filters['per_page'] ?? 20);
+
+        return $query->cursorPaginate($perPage);
+    }
+
+    /**
      * Get a single clinical update by its ULID.
      */
     public function getUpdate(string $updateId): ClinicalUpdate

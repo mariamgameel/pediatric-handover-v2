@@ -9,6 +9,14 @@ use App\Models\Doctor;
 class DoctorPolicy
 {
     /**
+     * Determine whether the doctor can view the minimal doctor directory.
+     */
+    public function viewDirectory(Doctor $user): bool
+    {
+        return true;
+    }
+
+    /**
      * Determine whether the doctor can view any doctors.
      */
     public function viewAny(Doctor $user): bool

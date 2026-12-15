@@ -66,6 +66,8 @@ class ApiDocumentationTest extends TestCase
         $this->assertArrayHasKey('/patients', $data['paths']);
         $this->assertArrayHasKey('/patients/{patient_id}', $data['paths']);
         $this->assertArrayHasKey('/patients/{patient_id}/updates', $data['paths']);
+        $this->assertArrayHasKey('/doctors/directory', $data['paths']);
+        $this->assertArrayHasKey('/updates/recent', $data['paths']);
         $this->assertArrayHasKey('/updates/{update_id}', $data['paths']);
         $this->assertArrayHasKey('/admin/patients', $data['paths']);
         $this->assertArrayHasKey('/admin/patients/{patient_id}', $data['paths']);
