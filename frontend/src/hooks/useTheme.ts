@@ -21,7 +21,7 @@ function getInitialTheme(): ThemeMode {
   return 'light';
 }
 
-export function applyThemeToDocument(theme: ThemeMode): void {
+function applyThemeToDocument(theme: ThemeMode): void {
   const root = document.documentElement;
   if (theme === 'dark') {
     root.classList.add('dark');

@@ -2,9 +2,9 @@ import { z } from 'zod';
 import { en } from '@/i18n/en';
 import { getHospitalTodayIsoDate } from './datetime';
 
-export const ID_REGEX = /^[A-Za-z0-9\-_]+$/;
-export const RESET_CODE_REGEX = /^\d{6}$/;
-export const PROFILE_PHONE_REGEX = /^[\d\s+\-()]*$/;
+const ID_REGEX = /^[A-Za-z0-9\-_]+$/;
+const RESET_CODE_REGEX = /^\d{6}$/;
+const PROFILE_PHONE_REGEX = /^[\d\s+\-()]*$/;
 
 export const doctorIdSchema = z
   .string()
@@ -68,9 +68,3 @@ export const dateOfBirthSchema = z
     const today = getHospitalTodayIsoDate();
     return val >= '1900-01-01' && val <= today;
   }, en.validation.dobRange);
-
-export const clinicalUpdateContentSchema = z
-  .string()
-  .trim()
-  .min(1, en.validation.updateContentRequired)
-  .max(5000, en.validation.updateContentMax);

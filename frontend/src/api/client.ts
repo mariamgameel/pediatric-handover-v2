@@ -21,7 +21,7 @@ export function registerUnauthorizedHandler(handler: UnauthorizedHandler | null)
   unauthorizedHandler = handler;
 }
 
-export function parseRetryAfterSeconds(headerValue: string | null): number | null {
+function parseRetryAfterSeconds(headerValue: string | null): number | null {
   if (!headerValue) {
     return null;
   }

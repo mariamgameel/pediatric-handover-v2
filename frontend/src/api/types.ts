@@ -98,13 +98,13 @@ export interface Patient {
   updated_at: string;
 }
 
-export interface ClinicalUpdateAuthor {
+interface ClinicalUpdateAuthor {
   doctor_id: string;
   full_name: string;
   is_deactivated: boolean;
 }
 
-export interface ClinicalUpdateCorrection {
+interface ClinicalUpdateCorrection {
   update_id: string;
   created_at: string;
   author: {

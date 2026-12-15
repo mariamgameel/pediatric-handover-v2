@@ -4,6 +4,8 @@ node_modules/
 # Build output
 dist/
 deploy/
+.vite/
+*.tsbuildinfo
 
 # Local environment files
 .env

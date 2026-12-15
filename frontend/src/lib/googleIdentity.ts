@@ -1,6 +1,6 @@
 import { env } from './env';
 
-export interface GoogleCredentialResponse {
+interface GoogleCredentialResponse {
   credential?: string;
 }
 
