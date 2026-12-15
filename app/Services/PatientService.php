@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Exceptions\CannotDeletePatientWithUpdatesException;
 use App\Models\Patient;
+use App\Support\DatabaseErrors;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\QueryException;
 
@@ -21,22 +22,14 @@ class PatientService
     {
         $query = Patient::query();
 
-        if (!empty($filters['search'])) {
+        if (! empty($filters['search'])) {
             $term = trim((string) $filters['search']);
-            $escapedTerm = addcslashes($term, '%_\\');
-            $driver = $query->getConnection()->getDriverName();
+            $escapedTerm = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term);
 
-            if ($driver === 'sqlite') {
-                $query->where(function ($subQuery) use ($escapedTerm): void {
-                    $subQuery->whereRaw("patient_id LIKE ? ESCAPE '\\'", ["%{$escapedTerm}%"])
-                        ->orWhereRaw("full_name LIKE ? ESCAPE '\\'", ["%{$escapedTerm}%"]);
-                });
-            } else {
-                $query->where(function ($subQuery) use ($escapedTerm): void {
-                    $subQuery->where('patient_id', 'LIKE', "%{$escapedTerm}%")
-                        ->orWhere('full_name', 'LIKE', "%{$escapedTerm}%");
-                });
-            }
+            $query->where(function ($subQuery) use ($escapedTerm): void {
+                $subQuery->whereRaw("patient_id LIKE ? ESCAPE '!'", ["%{$escapedTerm}%"])
+                    ->orWhereRaw("full_name LIKE ? ESCAPE '!'", ["%{$escapedTerm}%"]);
+            });
         }
 
         if (!empty($filters['gender'])) {
@@ -103,7 +96,7 @@ class PatientService
 
             $patient->delete();
         } catch (QueryException $e) {
-            if ($this->isForeignKeyViolation($e)) {
+            if (DatabaseErrors::isForeignKeyViolation($e)) {
                 throw new CannotDeletePatientWithUpdatesException(
                     'Cannot delete patient because clinical updates exist for this patient.',
                     0,
@@ -113,35 +106,5 @@ class PatientService
 
             throw $e;
         }
-    }
-
-    /**
-     * Determine if the query exception was caused by a foreign key constraint violation.
-     */
-    private function isForeignKeyViolation(QueryException $e): bool
-    {
-        $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
-        $driverCode = $e->errorInfo[1] ?? null;
-        $message = strtolower($e->getMessage());
-
-        // MySQL error 1451: Cannot delete or update a parent row: a foreign key constraint fails
-        if ($driverCode === 1451) {
-            return true;
-        }
-
-        // SQLite error 19: foreign key constraint failed
-        if ($driverCode === 19 && str_contains($message, 'foreign key')) {
-            return true;
-        }
-
-        // SQLSTATE 23000 FK checks if message contains foreign key or 1451
-        if ($sqlState === '23000' && (
-            str_contains($message, '1451') ||
-            str_contains($message, 'foreign key')
-        )) {
-            return true;
-        }
-
-        return false;
     }
 }

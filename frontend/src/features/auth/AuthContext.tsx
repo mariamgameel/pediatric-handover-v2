@@ -86,6 +86,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!getAuthToken()) {
       return;
     }
+    // Best-effort server token revocation before clearing sessionStorage.
+    // apiRequest reads the Bearer token synchronously before yielding to fetch.
+    void authApi.logout().catch(() => {
+      // Always proceed with local lock even if offline.
+    });
     clearLocalSession('idle_locked', '/login');
   }, [clearLocalSession]);
 
@@ -180,12 +185,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearLocalSession]);
 
   const signOutAll = useCallback(async () => {
+    let revokedOnServer = false;
     try {
       await authApi.logoutAll();
+      revokedOnServer = true;
     } catch {
-      // Even if network/token fails, always clear local session
+      // Even if network/token fails, always clear local session and warn the user.
     } finally {
-      clearLocalSession('signed_out_all', '/login');
+      clearLocalSession(
+        revokedOnServer ? 'signed_out_all' : 'signed_out_all_local_only',
+        '/login',
+      );
     }
   }, [clearLocalSession]);
 

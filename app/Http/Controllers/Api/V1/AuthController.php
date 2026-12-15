@@ -16,12 +16,15 @@ use App\Http\Resources\DoctorResource;
 use App\Models\Doctor;
 use App\Services\PasswordResetService;
 use App\Support\ApiResponse;
+use App\Support\DatabaseErrors;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 class AuthController extends Controller
@@ -40,14 +43,33 @@ class AuthController extends Controller
     {
         $validated = $request->validated();
 
-        $doctor = Doctor::create([
-            'doctor_id' => $validated['doctor_id'],
-            'full_name' => $validated['full_name'],
-            'email' => $validated['email'],
-            'password' => $validated['password'],
-            'phone_number' => $validated['phone_number'] ?? null,
-            'last_login_at' => null,
-        ]);
+        try {
+            $doctor = Doctor::create([
+                'doctor_id' => $validated['doctor_id'],
+                'full_name' => $validated['full_name'],
+                'email' => $validated['email'],
+                'password' => $validated['password'],
+                'phone_number' => $validated['phone_number'] ?? null,
+                'last_login_at' => null,
+            ]);
+        } catch (QueryException $e) {
+            if (DatabaseErrors::isUniqueConstraintViolation($e)) {
+                $errors = [];
+                if (Doctor::withTrashed()->where('doctor_id', $validated['doctor_id'])->exists()) {
+                    $errors['doctor_id'] = ['The doctor id has already been taken.'];
+                }
+                if (Doctor::withTrashed()->where('email', $validated['email'])->exists()) {
+                    $errors['email'] = ['The email has already been taken.'];
+                }
+                if ($errors === []) {
+                    $errors['email'] = ['An account with these credentials already exists.'];
+                }
+
+                throw ValidationException::withMessages($errors);
+            }
+
+            throw $e;
+        }
 
         Log::channel('audit')->info('auth.register.submitted', [
             'doctor_id' => $doctor->doctor_id,
@@ -199,12 +221,27 @@ class AuthController extends Controller
 
         if ($existingByEmail !== null) {
             if ($existingByEmail->trashed()) {
+                Log::channel('audit')->warning('auth.google.rejected_inactive', [
+                    'doctor_id' => $existingByEmail->doctor_id,
+                    'ip' => $request->ip(),
+                ]);
+
                 return ApiResponse::error('Your doctor account is inactive.', 'unauthenticated', 401);
             }
 
             if ($existingByEmail->google_id !== null && $existingByEmail->google_id !== $googleId) {
+                Log::channel('audit')->warning('auth.google.rejected_different_google_account', [
+                    'doctor_id' => $existingByEmail->doctor_id,
+                    'ip' => $request->ip(),
+                ]);
+
                 return ApiResponse::error('This account is already linked to a different Google account.', 'conflict', 409);
             }
+
+            Log::channel('audit')->warning('auth.google.rejected_link_required', [
+                'doctor_id' => $existingByEmail->doctor_id,
+                'ip' => $request->ip(),
+            ]);
 
             return ApiResponse::error(
                 'An account with this email already exists. Please sign in with your password and link your Google account from your profile.',
@@ -247,14 +284,32 @@ class AuthController extends Controller
             return ApiResponse::error('Validation failed.', 'validation_failed', 422, $validator->errors()->toArray());
         }
 
-        $doctor = Doctor::create([
-            'doctor_id' => $doctorId,
-            'full_name' => $payload['name'] !== '' ? $payload['name'] : 'Dr. ' . $doctorId,
-            'email' => $email,
-            'google_id' => $googleId,
-            'password' => null,
-            'last_login_at' => null,
-        ]);
+        try {
+            $doctor = Doctor::create([
+                'doctor_id' => $doctorId,
+                'full_name' => $payload['name'] !== '' ? $payload['name'] : 'Dr. ' . $doctorId,
+                'email' => $email,
+                'google_id' => $googleId,
+                'password' => null,
+                'last_login_at' => null,
+            ]);
+        } catch (QueryException $e) {
+            if (DatabaseErrors::isUniqueConstraintViolation($e)) {
+                if (Doctor::withTrashed()->where('doctor_id', $doctorId)->exists()) {
+                    throw ValidationException::withMessages([
+                        'doctor_id' => ['The doctor id has already been taken.'],
+                    ]);
+                }
+
+                return ApiResponse::error(
+                    'An account with this email or Google profile already exists.',
+                    'conflict',
+                    409
+                );
+            }
+
+            throw $e;
+        }
 
         Log::channel('audit')->info('auth.google.register.submitted', [
             'doctor_id' => $doctor->doctor_id,

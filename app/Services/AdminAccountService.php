@@ -7,6 +7,8 @@ namespace App\Services;
 use App\Models\ClinicalUpdate;
 use App\Models\Doctor;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class AdminAccountService
 {
@@ -27,24 +29,15 @@ class AdminAccountService
             default => Doctor::query()->whereNotNull('approved_at'),
         };
 
-        if (!empty($filters['search'])) {
+        if (! empty($filters['search'])) {
             $term = trim((string) $filters['search']);
-            $escapedTerm = addcslashes($term, '%_\\');
-            $driver = $query->getConnection()->getDriverName();
+            $escapedTerm = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term);
 
-            if ($driver === 'sqlite') {
-                $query->where(function ($subQuery) use ($escapedTerm): void {
-                    $subQuery->whereRaw("doctor_id LIKE ? ESCAPE '\\'", ["%{$escapedTerm}%"])
-                        ->orWhereRaw("full_name LIKE ? ESCAPE '\\'", ["%{$escapedTerm}%"])
-                        ->orWhereRaw("email LIKE ? ESCAPE '\\'", ["%{$escapedTerm}%"]);
-                });
-            } else {
-                $query->where(function ($subQuery) use ($escapedTerm): void {
-                    $subQuery->where('doctor_id', 'LIKE', "%{$escapedTerm}%")
-                        ->orWhere('full_name', 'LIKE', "%{$escapedTerm}%")
-                        ->orWhere('email', 'LIKE', "%{$escapedTerm}%");
-                });
-            }
+            $query->where(function ($subQuery) use ($escapedTerm): void {
+                $subQuery->whereRaw("doctor_id LIKE ? ESCAPE '!'", ["%{$escapedTerm}%"])
+                    ->orWhereRaw("full_name LIKE ? ESCAPE '!'", ["%{$escapedTerm}%"])
+                    ->orWhereRaw("email LIKE ? ESCAPE '!'", ["%{$escapedTerm}%"]);
+            });
         }
 
         $direction = strtolower((string) ($filters['direction'] ?? 'asc')) === 'desc' ? 'desc' : 'asc';
@@ -84,26 +77,66 @@ class AdminAccountService
     }
 
     /**
-     * Soft delete a doctor account.
+     * Soft delete a doctor account within a locked transaction, preserving at least one active admin.
      */
     public function deleteDoctor(Doctor $doctor): void
     {
-        $doctor->delete();
+        DB::transaction(function () use ($doctor): void {
+            $locked = Doctor::withTrashed()
+                ->where('doctor_id', $doctor->doctor_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->isAdmin() && ! $locked->trashed()) {
+                $otherActiveAdmins = Doctor::query()
+                    ->where('is_admin', true)
+                    ->whereNotNull('approved_at')
+                    ->where('doctor_id', '!=', $locked->doctor_id)
+                    ->lockForUpdate()
+                    ->count();
+
+                if ($otherActiveAdmins === 0) {
+                    throw new ConflictHttpException('Cannot deactivate the last remaining active administrator.');
+                }
+            }
+
+            $locked->delete();
+        });
+
+        $doctor->refresh();
     }
 
     /**
-     * Restore a soft-deleted doctor account.
+     * Restore a soft-deleted doctor account within a locked transaction.
      */
     public function restoreDoctor(Doctor $doctor): void
     {
-        $doctor->restore();
+        DB::transaction(function () use ($doctor): void {
+            $locked = Doctor::withTrashed()
+                ->where('doctor_id', $doctor->doctor_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $locked->restore();
+        });
+
+        $doctor->refresh();
     }
 
     /**
-     * Approve a pending doctor account.
+     * Approve a pending doctor account within a locked transaction.
      */
     public function approveDoctor(Doctor $doctor): void
     {
-        $doctor->approve();
+        DB::transaction(function () use ($doctor): void {
+            $locked = Doctor::withTrashed()
+                ->where('doctor_id', $doctor->doctor_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $locked->approve();
+        });
+
+        $doctor->refresh();
     }
 }

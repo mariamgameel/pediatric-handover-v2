@@ -24,7 +24,7 @@ class LinkGoogleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'id_token' => ['required', 'string'],
+            'id_token' => ['required', 'string', 'max:4096'],
             'current_password' => ['required', 'string', 'max:72'],
         ];
     }

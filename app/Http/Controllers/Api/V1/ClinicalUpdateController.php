@@ -196,6 +196,13 @@ class ClinicalUpdateController extends Controller
 
         $paginator = $this->clinicalUpdateService->paginateForPatient($patient_id, $request->validated());
 
+        Log::channel('audit')->info('clinical_updates.viewed', [
+            'actor_doctor_id' => $request->user()?->doctor_id,
+            'patient_id' => $patient_id,
+            'count' => count($paginator->items()),
+            'ip' => $request->ip(),
+        ]);
+
         /** @var list<array<string, mixed>> $items */
         $items = ClinicalUpdateResource::collection($paginator->items())->resolve();
 
@@ -265,6 +272,12 @@ class ClinicalUpdateController extends Controller
 
         $paginator = $this->clinicalUpdateService->paginateRecent($request->validated());
 
+        Log::channel('audit')->info('clinical_updates.recent_viewed', [
+            'actor_doctor_id' => $request->user()?->doctor_id,
+            'count' => count($paginator->items()),
+            'ip' => $request->ip(),
+        ]);
+
         /** @var list<array<string, mixed>> $items */
         $items = RecentClinicalUpdateResource::collection($paginator->items())->resolve();
 
@@ -321,6 +334,13 @@ class ClinicalUpdateController extends Controller
         $update = $this->clinicalUpdateService->getUpdate($update_id);
 
         Gate::authorize('view', $update);
+
+        Log::channel('audit')->info('clinical_update.viewed', [
+            'actor_doctor_id' => $request->user()?->doctor_id,
+            'patient_id' => $update->patient_id,
+            'update_id' => $update->update_id,
+            'ip' => $request->ip(),
+        ]);
 
         return ApiResponse::success([
             'update' => new ClinicalUpdateResource($update),

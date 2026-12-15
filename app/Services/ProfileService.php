@@ -7,8 +7,11 @@ namespace App\Services;
 use App\Exceptions\EmailChangeNotAllowedException;
 use App\Exceptions\PasswordChangeNotAllowedException;
 use App\Models\Doctor;
+use App\Support\DatabaseErrors;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
@@ -50,13 +53,23 @@ class ProfileService
         }
 
         if (! empty($updates)) {
-            DB::transaction(function () use ($doctor, $updates, $revokeOtherTokens): void {
-                $doctor->update($updates);
+            try {
+                DB::transaction(function () use ($doctor, $updates, $revokeOtherTokens): void {
+                    $doctor->update($updates);
 
-                if ($revokeOtherTokens) {
-                    $this->revokeOtherTokens($doctor);
+                    if ($revokeOtherTokens) {
+                        $this->revokeOtherTokens($doctor);
+                    }
+                });
+            } catch (QueryException $e) {
+                if (array_key_exists('email', $updates) && DatabaseErrors::isUniqueConstraintViolation($e)) {
+                    throw ValidationException::withMessages([
+                        'email' => ['The email has already been taken.'],
+                    ]);
                 }
-            });
+
+                throw $e;
+            }
         }
 
         return $doctor;
@@ -74,12 +87,22 @@ class ProfileService
         }
 
         if (empty($doctor->password) || ! Hash::check($currentPassword, $doctor->password)) {
+            Log::channel('audit')->warning('profile.google.link_failed', [
+                'doctor_id' => $doctor->doctor_id,
+                'reason' => 'invalid_current_password',
+            ]);
+
             throw ValidationException::withMessages([
                 'current_password' => ['The provided current password does not match our records.'],
             ]);
         }
 
         if (! $googlePayload['email_verified']) {
+            Log::channel('audit')->warning('profile.google.link_failed', [
+                'doctor_id' => $doctor->doctor_id,
+                'reason' => 'unverified_google_email',
+            ]);
+
             throw ValidationException::withMessages([
                 'id_token' => ['Google email address is not verified.'],
             ]);
@@ -89,6 +112,11 @@ class ProfileService
         $doctorEmail = strtolower(trim((string) $doctor->email));
 
         if ($googleEmail !== $doctorEmail) {
+            Log::channel('audit')->warning('profile.google.link_failed', [
+                'doctor_id' => $doctor->doctor_id,
+                'reason' => 'email_mismatch',
+            ]);
+
             throw ValidationException::withMessages([
                 'id_token' => ['The Google account email must match your account email address.'],
             ]);
@@ -101,13 +129,26 @@ class ProfileService
             ->exists();
 
         if ($existingGoogleOwner) {
+            Log::channel('audit')->warning('profile.google.link_failed', [
+                'doctor_id' => $doctor->doctor_id,
+                'reason' => 'google_already_linked_elsewhere',
+            ]);
+
             throw new ConflictHttpException('This Google account is already linked to another doctor.');
         }
 
-        DB::transaction(function () use ($doctor, $googleId): void {
-            $doctor->update(['google_id' => $googleId]);
-            $this->revokeOtherTokens($doctor);
-        });
+        try {
+            DB::transaction(function () use ($doctor, $googleId): void {
+                $doctor->update(['google_id' => $googleId]);
+                $this->revokeOtherTokens($doctor);
+            });
+        } catch (QueryException $e) {
+            if (DatabaseErrors::isUniqueConstraintViolation($e)) {
+                throw new ConflictHttpException('This Google account is already linked to another doctor.');
+            }
+
+            throw $e;
+        }
 
         return $doctor;
     }
@@ -122,6 +163,11 @@ class ProfileService
         }
 
         if ($currentPassword === null || ! Hash::check($currentPassword, $doctor->password)) {
+            Log::channel('audit')->warning('profile.password.change_failed', [
+                'doctor_id' => $doctor->doctor_id,
+                'reason' => 'invalid_current_password',
+            ]);
+
             throw ValidationException::withMessages([
                 'current_password' => ['The provided current password does not match our records.'],
             ]);
@@ -150,6 +196,11 @@ class ProfileService
         }
 
         if ($currentPassword === null || ! Hash::check($currentPassword, $doctor->password)) {
+            Log::channel('audit')->warning('profile.password.change_failed', [
+                'doctor_id' => $doctor->doctor_id,
+                'reason' => 'invalid_current_password',
+            ]);
+
             throw ValidationException::withMessages([
                 'current_password' => ['The provided current password does not match our records.'],
             ]);

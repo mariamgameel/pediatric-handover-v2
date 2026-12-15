@@ -6,6 +6,7 @@ namespace Database\Seeders;
 
 use App\Models\Doctor;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class AdminSeeder extends Seeder
@@ -95,6 +96,10 @@ class AdminSeeder extends Seeder
             $byDoctorId->makeAdmin();
             $byDoctorId->tokens()->delete();
 
+            Log::channel('audit')->info('admin.seeder.promoted', [
+                'target_doctor_id' => $byDoctorId->doctor_id,
+            ]);
+
             return;
         }
 
@@ -106,6 +111,10 @@ class AdminSeeder extends Seeder
             'password' => $password,
         ]);
         $doctor->makeAdmin();
+
+        Log::channel('audit')->info('admin.seeder.created', [
+            'target_doctor_id' => $doctor->doctor_id,
+        ]);
 
         $this->command?->info("Created new admin doctor '{$doctor->full_name}' ({$doctorId}).");
     }

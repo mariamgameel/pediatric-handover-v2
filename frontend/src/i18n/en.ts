@@ -35,6 +35,8 @@ export const en = {
     idleLocked: 'You were signed out after 30 minutes of inactivity for patient data safety.',
     signedOut: 'You have been signed out.',
     signedOutAll: 'You have been signed out from all devices.',
+    signedOutAllLocalOnly:
+      'You were signed out on this device, but we could not reach the server to revoke other devices. Sign in again and retry "Log out of all devices" when online.',
     passwordResetSuccess: 'Your password has been reset. Please sign in with your new password.',
     checkingSession: 'Verifying your session...',
   },

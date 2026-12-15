@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\AddRequestContext;
 use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\EnsureDoctorIsActive;
 use App\Http\Middleware\EnsureDoctorIsAdmin;
@@ -14,6 +15,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -30,7 +32,19 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn () => null);
 
-        $middleware->api(append: [
+        $trustedProxies = env('TRUSTED_PROXIES');
+        if (is_string($trustedProxies) && trim($trustedProxies) !== '') {
+            $proxies = trim($trustedProxies) === '*'
+                ? '*'
+                : array_values(array_filter(array_map('trim', explode(',', $trustedProxies))));
+
+            if ($proxies !== []) {
+                $middleware->trustProxies(at: $proxies);
+            }
+        }
+
+        $middleware->append([
+            AddRequestContext::class,
             AddSecurityHeaders::class,
         ]);
 
@@ -94,23 +108,50 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             if ($e instanceof MethodNotAllowedHttpException) {
-                return ApiResponse::error('Method not allowed.', 'method_not_allowed', 405);
+                return ApiResponse::error('Method not allowed.', 'method_not_allowed', 405)
+                    ->withHeaders($e->getHeaders());
             }
 
             if ($e instanceof ThrottleRequestsException) {
-                return ApiResponse::error('Too many requests.', 'too_many_requests', 429);
+                Log::channel('audit')->warning('rate_limit.exceeded', [
+                    'doctor_id' => $request->user()?->doctor_id,
+                    'method' => $request->method(),
+                    'path' => $request->path(),
+                    'ip' => $request->ip(),
+                ]);
+
+                return ApiResponse::error('Too many requests.', 'too_many_requests', 429)
+                    ->withHeaders($e->getHeaders());
             }
 
             if ($e instanceof ConflictHttpException) {
-                return ApiResponse::error($e->getMessage() ?: 'Conflict.', 'conflict', 409);
+                return ApiResponse::error($e->getMessage() ?: 'Conflict.', 'conflict', 409)
+                    ->withHeaders($e->getHeaders());
             }
 
             if ($e instanceof HttpExceptionInterface) {
+                $statusCode = $e->getStatusCode();
+
+                if ($statusCode >= 500) {
+                    report($e);
+
+                    $defaultMessage = $statusCode === 503
+                        ? 'Service unavailable.'
+                        : 'Internal server error.';
+                    $errorCode = $statusCode === 503 ? 'service_unavailable' : 'server_error';
+                    $message = config('app.debug') && $e->getMessage() !== ''
+                        ? $e->getMessage()
+                        : $defaultMessage;
+
+                    return ApiResponse::error($message, $errorCode, $statusCode)
+                        ->withHeaders($e->getHeaders());
+                }
+
                 return ApiResponse::error(
                     $e->getMessage() ?: 'HTTP error occurred.',
                     'http_error',
-                    $e->getStatusCode()
-                );
+                    $statusCode
+                )->withHeaders($e->getHeaders());
             }
 
             report($e);

@@ -56,7 +56,10 @@
     <If "%{REQUEST_URI} !~ m#^/api(/|$)#">
         Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
-        # OPTIONAL: If VITE_GOOGLE_CLIENT_ID is enabled, replace the CSP header above with this block:
+        # OPTIONAL: If VITE_GOOGLE_CLIENT_ID is enabled, replace the CSP line above with this block
+        # (keeping Referrer-Policy: no-referrer on /api/* while allowing Google Identity origin checks on SPA pages):
+        # Header always set Referrer-Policy "strict-origin-when-cross-origin"
+        # Header always set Cross-Origin-Opener-Policy "same-origin-allow-popups"
         # Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https://*.googleusercontent.com; font-src 'self'; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
     </If>
 

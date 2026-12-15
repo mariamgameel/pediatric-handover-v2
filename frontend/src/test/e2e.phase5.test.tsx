@@ -235,6 +235,13 @@ describe('Phase 5 — End-to-End Journey, Idle Lock, Error Boundary & 404', () =
           meta: { current_page: 1, per_page: 20, total: 1, last_page: 1 },
         }),
       ),
+      http.post('/api/v1/auth/logout', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Logged out successfully.',
+          data: null,
+        }),
+      ),
     );
 
     vi.useFakeTimers({ shouldAdvanceTime: true });

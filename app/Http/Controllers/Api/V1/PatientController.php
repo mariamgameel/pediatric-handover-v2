@@ -13,6 +13,7 @@ use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 
 class PatientController extends Controller
 {
@@ -120,6 +121,12 @@ class PatientController extends Controller
         $patient = Patient::findOrFail($patient_id);
 
         Gate::authorize('view', $patient);
+
+        Log::channel('audit')->info('patient.viewed', [
+            'actor_doctor_id' => $request->user()?->doctor_id,
+            'patient_id' => $patient->patient_id,
+            'ip' => $request->ip(),
+        ]);
 
         return ApiResponse::success([
             'patient' => new PatientResource($patient),

@@ -39,7 +39,7 @@ class ApiGoogleAuthRequest extends FormRequest
         $doctorIdPattern = (string) config('hospital.doctor_id_pattern', '/^[A-Za-z0-9\-_]+$/');
 
         return [
-            'id_token' => ['required', 'string'],
+            'id_token' => ['required', 'string', 'max:4096'],
             'doctor_id' => ['nullable', 'string', 'max:' . $doctorIdLength, 'regex:' . $doctorIdPattern],
             'device_name' => ['nullable', 'string', 'max:255'],
             'is_admin' => ['prohibited'],

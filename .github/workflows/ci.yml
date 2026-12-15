@@ -1,0 +1,84 @@
+name: CI Security & Test Suite
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (Laravel 13 / PHP 8.4)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, openssl, pdo_sqlite, pdo_mysql, bcmath, curl, json
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Composer security audit
+        run: composer audit --locked
+
+      - name: Code style check (Pint)
+        run: vendor/bin/pint --test
+
+      - name: Prepare test environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Run PHPUnit test suite
+        run: php artisan test
+
+  frontend:
+    name: Frontend (React 18 / TypeScript / Vite)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: npm security audit (production)
+        run: npm audit --omit=dev
+
+      - name: npm security audit (all dependencies)
+        run: npm audit
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run Vitest suite
+        run: npm run test
+
+      - name: Verify production build (same-origin)
+        env:
+          VITE_SAME_ORIGIN: 'true'
+          VITE_API_BASE_URL: '/api/v1'
+          VITE_HOSPITAL_TIMEZONE: 'Africa/Cairo'
+          VITE_GOOGLE_CLIENT_ID: ''
+        run: npm run build

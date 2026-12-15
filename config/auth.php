@@ -91,7 +91,7 @@ return [
         'doctors' => [
             'provider' => 'doctors',
             'table' => env('AUTH_DOCTOR_PASSWORD_RESET_TOKEN_TABLE', 'doctor_password_reset_tokens'),
-            'expire' => 60,
+            'expire' => 15,
             'throttle' => 60,
         ],
     ],

@@ -35,7 +35,7 @@ class ListClinicalUpdatesRequest extends FormRequest
 
         return [
             'per_page' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:50'],
-            'cursor' => ['sometimes', 'nullable', 'string'],
+            'cursor' => ['sometimes', 'nullable', 'string', 'max:512'],
             'since' => ['sometimes', 'nullable', 'date'],
             'doctor_id' => [
                 'sometimes',

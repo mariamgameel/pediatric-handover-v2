@@ -42,7 +42,7 @@ export function GoogleSignInButton({
           auto_select: false,
         });
 
-        containerRef.current.innerHTML = '';
+        containerRef.current.replaceChildren();
         api.renderButton(containerRef.current, {
           theme: 'outline',
           size: 'large',

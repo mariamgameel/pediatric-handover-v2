@@ -45,6 +45,10 @@ const SESSION_NOTICE_CONFIG: Record<
   idle_locked: { variant: 'warning', text: en.session.idleLocked },
   signed_out: { variant: 'info', text: en.session.signedOut },
   signed_out_all: { variant: 'info', text: en.session.signedOutAll },
+  signed_out_all_local_only: {
+    variant: 'warning',
+    text: en.session.signedOutAllLocalOnly,
+  },
   password_reset_success: {
     variant: 'success',
     text: en.session.passwordResetSuccess,

@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Models\Doctor;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
 class AdminCreateCommand extends Command
@@ -76,6 +77,9 @@ class AdminCreateCommand extends Command
                 ]);
                 $byDoctorId->makeAdmin();
                 $byDoctorId->tokens()->delete();
+                Log::channel('audit')->info('admin.cli.restored_and_promoted', [
+                    'target_doctor_id' => $byDoctorId->doctor_id,
+                ]);
                 $this->info("Restored soft-deleted doctor '{$byDoctorId->full_name}' ({$doctorId}) and promoted to admin.");
                 return self::SUCCESS;
             }
@@ -86,6 +90,9 @@ class AdminCreateCommand extends Command
             ]);
             $byDoctorId->makeAdmin();
             $byDoctorId->tokens()->delete();
+            Log::channel('audit')->info('admin.cli.promoted', [
+                'target_doctor_id' => $byDoctorId->doctor_id,
+            ]);
             $this->info("Promoted existing doctor '{$byDoctorId->full_name}' ({$doctorId}) to admin.");
             return self::SUCCESS;
         }
@@ -97,6 +104,10 @@ class AdminCreateCommand extends Command
             'password' => $password,
         ]);
         $doctor->makeAdmin();
+
+        Log::channel('audit')->info('admin.cli.created', [
+            'target_doctor_id' => $doctor->doctor_id,
+        ]);
 
         $this->info("Admin doctor '{$doctor->full_name}' ({$doctorId}) created successfully.");
 

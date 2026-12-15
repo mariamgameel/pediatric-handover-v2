@@ -11,6 +11,7 @@ use App\Http\Resources\PatientResource;
 use App\Models\Patient;
 use App\Services\PatientService;
 use App\Support\ApiResponse;
+use App\Support\DatabaseErrors;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -70,7 +71,7 @@ class PatientController extends Controller
         try {
             $patient = $this->patientService->create($request->validated());
         } catch (QueryException $e) {
-            if ($this->isUniqueConstraintViolation($e)) {
+            if (DatabaseErrors::isUniqueConstraintViolation($e)) {
                 throw ValidationException::withMessages([
                     'patient_id' => ['The patient id has already been taken.'],
                 ]);
@@ -201,33 +202,5 @@ class PatientController extends Controller
         ]);
 
         return ApiResponse::success(null, 'Patient deleted successfully.');
-    }
-
-    /**
-     * Determine if the query exception was caused by a unique constraint violation.
-     */
-    private function isUniqueConstraintViolation(QueryException $e): bool
-    {
-        $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
-        $driverCode = $e->errorInfo[1] ?? null;
-        $message = strtolower($e->getMessage());
-
-        if ($driverCode === 1062) {
-            return true;
-        }
-
-        if ($driverCode === 19 && str_contains($message, 'unique')) {
-            return true;
-        }
-
-        if ($sqlState === '23000' && (
-            str_contains($message, 'duplicate') ||
-            str_contains($message, 'unique') ||
-            str_contains($message, '1062')
-        )) {
-            return true;
-        }
-
-        return false;
     }
 }

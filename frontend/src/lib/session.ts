@@ -6,6 +6,7 @@ export type SessionNoticeType =
   | 'idle_locked'
   | 'signed_out'
   | 'signed_out_all'
+  | 'signed_out_all_local_only'
   | 'password_reset_success';
 
 export function getAuthToken(): string | null {

@@ -139,6 +139,11 @@ class ProfileController extends Controller
                 503
             );
         } catch (InvalidArgumentException $e) {
+            Log::channel('audit')->warning('profile.google.invalid_token', [
+                'doctor_id' => $request->user()?->doctor_id,
+                'ip' => $request->ip(),
+            ]);
+
             return ApiResponse::error($e->getMessage(), 'invalid_token', 401);
         }
 

@@ -8,6 +8,7 @@ use App\Exceptions\IdempotencyKeyConflictException;
 use App\Models\ClinicalUpdate;
 use App\Models\Doctor;
 use App\Models\Patient;
+use App\Support\DatabaseErrors;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\QueryException;
@@ -89,7 +90,7 @@ class ClinicalUpdateService
 
                 return ['update' => $update, 'replayed' => false];
             } catch (QueryException $e) {
-                if ($idempotencyKey !== null && $this->isUniqueConstraintViolation($e)) {
+                if ($idempotencyKey !== null && DatabaseErrors::isUniqueConstraintViolation($e)) {
                     $existing = ClinicalUpdate::where('doctor_id', $author->doctor_id)
                         ->where('idempotency_key', $idempotencyKey)
                         ->first();
@@ -183,19 +184,5 @@ class ClinicalUpdateService
             'doctor' => fn ($q) => $q->withTrashed(),
             'corrections' => fn ($q) => $q->with(['doctor' => fn ($dq) => $dq->withTrashed()])->orderBy('created_at', 'asc'),
         ])->where('update_id', $updateId)->firstOrFail();
-    }
-
-    /**
-     * Determine if a QueryException was caused by a unique constraint violation.
-     */
-    private function isUniqueConstraintViolation(QueryException $e): bool
-    {
-        $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
-        $driverCode = $e->errorInfo[1] ?? null;
-        $message = strtolower($e->getMessage());
-
-        return $driverCode === 1062
-            || ($driverCode === 19 && str_contains($message, 'unique'))
-            || ($sqlState === '23000' && (str_contains($message, 'unique') || str_contains($message, 'duplicate') || str_contains($message, '1062')));
     }
 }
