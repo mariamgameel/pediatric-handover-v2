@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\Doctor;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DevDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
@@ -110,5 +112,47 @@ class DeploymentReadinessTest extends TestCase
         $this->assertStringContainsString('HTTP_AUTHORIZATION', $content);
         $this->assertStringContainsString('RewriteCond %{REQUEST_METHOD} !OPTIONS', $content);
         $this->assertStringContainsString('Options -MultiViews -Indexes', $content);
+    }
+
+    public function test_single_domain_api_entry_point_routes_api_requests_with_script_name_api_php(): void
+    {
+        $apiEntryPath = base_path('scripts/api.php');
+        $this->assertFileExists($apiEntryPath);
+
+        $content = (string) file_get_contents($apiEntryPath);
+        $this->assertStringContainsString("/../laravel/storage/framework/maintenance.php'", $content);
+        $this->assertStringContainsString("/../laravel/vendor/autoload.php'", $content);
+        $this->assertStringContainsString("/../laravel/bootstrap/app.php'", $content);
+        $this->assertStringContainsString('REDIRECT_HTTP_AUTHORIZATION', $content);
+
+        // Simulate Apache/LiteSpeed internal rewrite: /api/v1/auth/me -> /api.php
+        $unauthRequest = Request::create('/api/v1/auth/me', 'GET', [], [], [], [
+            'SCRIPT_NAME' => '/api.php',
+            'PHP_SELF' => '/api.php',
+            'SCRIPT_FILENAME' => '/home/user/domains/example/public_html/api.php',
+            'HTTP_ACCEPT' => 'application/json',
+        ]);
+        $unauthResponse = $this->app->handle($unauthRequest);
+        $this->assertSame(401, $unauthResponse->getStatusCode());
+        $unauthPayload = json_decode((string) $unauthResponse->getContent(), true);
+        $this->assertFalse($unauthPayload['success'] ?? true);
+        $this->assertSame('unauthenticated', $unauthPayload['error']['code'] ?? null);
+
+        // Authenticated request routed through /api.php with Authorization header
+        $doctor = Doctor::factory()->create();
+        $token = $doctor->createToken('single-domain-test')->plainTextToken;
+
+        $authRequest = Request::create('/api/v1/auth/me', 'GET', [], [], [], [
+            'SCRIPT_NAME' => '/api.php',
+            'PHP_SELF' => '/api.php',
+            'SCRIPT_FILENAME' => '/home/user/domains/example/public_html/api.php',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
+        ]);
+        $authResponse = $this->app->handle($authRequest);
+        $this->assertSame(200, $authResponse->getStatusCode());
+        $authPayload = json_decode((string) $authResponse->getContent(), true);
+        $this->assertTrue($authPayload['success'] ?? false);
+        $this->assertSame($doctor->doctor_id, $authPayload['data']['doctor']['doctor_id'] ?? null);
     }
 }

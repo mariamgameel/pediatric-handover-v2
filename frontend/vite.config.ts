@@ -11,10 +11,21 @@ export default defineConfig(({ command, mode }) => {
       loadedEnv.VITE_API_BASE_URL ??
       ''
     ).trim();
+    const sameOrigin =
+      (
+        process.env.VITE_SAME_ORIGIN ??
+        loadedEnv.VITE_SAME_ORIGIN ??
+        ''
+      )
+        .trim()
+        .toLowerCase() === 'true';
 
-    if (!apiBaseUrl || !/^https?:\/\//i.test(apiBaseUrl)) {
+    const isAbsoluteUrl = /^https?:\/\//i.test(apiBaseUrl);
+    const isAllowedRelative = sameOrigin && apiBaseUrl.startsWith('/');
+
+    if (!apiBaseUrl || (!isAbsoluteUrl && !isAllowedRelative)) {
       throw new Error(
-        `[Build blocked] VITE_API_BASE_URL must be an absolute URL (e.g. https://API_ORIGIN/api/v1) in production builds, got "${apiBaseUrl || '(empty)'}". Create frontend/.env.production from .env.production.example or set VITE_API_BASE_URL in the environment.`,
+        `[Build blocked] VITE_API_BASE_URL must be an absolute URL in production builds (got "${apiBaseUrl || '(empty)'}"), unless VITE_SAME_ORIGIN=true is set for single-domain deployment.`,
       );
     }
   }

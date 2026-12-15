@@ -53,6 +53,10 @@
             "Composer\\Config::disableProcessTimeout",
             "@php scripts/package-deploy.php"
         ],
+        "package:single": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php scripts/package-single.php"
+        ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
             "@php artisan package:discover --ansi"
