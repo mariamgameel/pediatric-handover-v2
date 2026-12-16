@@ -97,12 +97,10 @@ fwrite(STDOUT, "Building frontend in same-origin mode (VITE_SAME_ORIGIN=true, VI
 $prevSameOrigin = getenv('VITE_SAME_ORIGIN');
 $prevApiBase = getenv('VITE_API_BASE_URL');
 $prevTz = getenv('VITE_HOSPITAL_TIMEZONE');
-$prevGoogle = getenv('VITE_GOOGLE_CLIENT_ID');
 
 putenv('VITE_SAME_ORIGIN=true');
 putenv('VITE_API_BASE_URL=/api/v1');
 putenv('VITE_HOSPITAL_TIMEZONE=Africa/Cairo');
-putenv('VITE_GOOGLE_CLIENT_ID=');
 
 $originalCwd = getcwd();
 chdir($frontendDir);
@@ -115,7 +113,6 @@ if ($originalCwd !== false) {
 putenv($prevSameOrigin === false ? 'VITE_SAME_ORIGIN' : "VITE_SAME_ORIGIN={$prevSameOrigin}");
 putenv($prevApiBase === false ? 'VITE_API_BASE_URL' : "VITE_API_BASE_URL={$prevApiBase}");
 putenv($prevTz === false ? 'VITE_HOSPITAL_TIMEZONE' : "VITE_HOSPITAL_TIMEZONE={$prevTz}");
-putenv($prevGoogle === false ? 'VITE_GOOGLE_CLIENT_ID' : "VITE_GOOGLE_CLIENT_ID={$prevGoogle}");
 
 if ($frontendExit !== 0) {
     fwrite(STDERR, "Frontend production build failed with exit code {$frontendExit}.\n");
@@ -196,6 +193,8 @@ try {
     ];
 
     $excludedRelativePrefixes = [
+        'storage/app/firebase-',
+        'storage/app/private/firebase-',
         'storage/logs/',
         'storage/framework/cache/',
         'storage/framework/sessions/',
@@ -360,6 +359,12 @@ ADMIN_EMAIL=<YOUR_ADMIN_EMAIL>
 ADMIN_PASSWORD=<LEAVE_EMPTY_OR_12+_CHAR_STRONG_PASSWORD>
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_IDS=
+
+# Firebase Cloud Messaging (FCM HTTP v1) push notifications
+# Upload your Firebase Service Account JSON to laravel/storage/app/private/firebase-service-account.json
+FIREBASE_PUSH_ENABLED=false
+FIREBASE_PROJECT_ID=
+FIREBASE_CREDENTIALS=storage/app/private/firebase-service-account.json
 
 6. Required Artisan Commands After Saving .env (inside laravel/)
 ----------------------------------------------------------------

@@ -50,6 +50,8 @@ $excludedTopLevel = [
 ];
 
 $excludedRelativePrefixes = [
+    'storage/app/firebase-',
+    'storage/app/private/firebase-',
     'storage/logs/',
     'storage/framework/cache/',
     'storage/framework/sessions/',
