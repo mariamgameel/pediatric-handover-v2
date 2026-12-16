@@ -328,4 +328,29 @@ class AdminShiftPhase3ApiTest extends TestCase
             'event' => 'admin.shift.monthly_report_exported',
         ]);
     }
+
+    public function test_monthly_csv_export_prepends_utf8_bom_for_arabic_doctor_names(): void
+    {
+        $arabicDoctor = Doctor::factory()->create([
+            'doctor_id' => 'DOC-AR-CSV',
+            'full_name' => 'د. سارة أحمد',
+        ]);
+
+        DoctorShift::factory()->create([
+            'doctor_id' => $arabicDoctor->doctor_id,
+            'type' => 'morning',
+            'starts_at' => Carbon::parse('2026-06-10T05:00:00Z'),
+            'ends_at' => Carbon::parse('2026-06-10T13:00:00Z'),
+            'created_by' => $this->admin->doctor_id,
+        ]);
+
+        $csvResp = $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->get('/api/v1/admin/shifts/reports/monthly/export?month=2026-06')
+            ->assertStatus(200);
+
+        $csv = (string) $csvResp->getContent();
+        $this->assertTrue(str_starts_with($csv, "\xEF\xBB\xBF"), 'CSV export must start with UTF-8 BOM.');
+        $this->assertSame(1, substr_count($csv, "\xEF\xBB\xBF"), 'UTF-8 BOM must appear exactly once at the start.');
+        $this->assertStringContainsString('د. سارة أحمد', $csv);
+    }
 }

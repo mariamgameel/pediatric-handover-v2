@@ -11,6 +11,8 @@ use App\Services\AdminAccountService;
 use App\Support\HospitalShiftTime;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
 class AdminShiftApiTest extends TestCase
@@ -535,6 +537,127 @@ class AdminShiftApiTest extends TestCase
             // Restoring doctorA MUST NOT bring back the removed future shift
             app(AdminAccountService::class)->restoreDoctor($this->doctorA);
             $this->assertDatabaseMissing('doctor_shifts', ['id' => $futureShift->id]);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_editing_only_notes_or_doctor_keeps_stored_times_even_after_presets_change(): void
+    {
+        // Create morning shift under original preset (08:00-16:00 Cairo = 06:00Z-14:00Z in December)
+        $created = $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->postJson('/api/v1/admin/shifts', [
+                'doctor_id' => $this->doctorA->doctor_id,
+                'type' => 'morning',
+                'date' => '2026-12-20',
+                'notes' => 'Original note',
+            ])->assertStatus(201);
+
+        $shiftId = (string) $created->json('data.shift.id');
+        $originalStartsAt = '2026-12-20T06:00:00Z';
+        $originalEndsAt = '2026-12-20T14:00:00Z';
+
+        // Change morning preset in config/hospital.php to 07:00-15:00 (05:00Z-13:00Z)
+        config([
+            'hospital.shift_presets.morning' => ['start' => '07:00', 'end' => '15:00'],
+        ]);
+
+        // 1. Edit ONLY notes -> stored times must NOT change
+        $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->patchJson("/api/v1/admin/shifts/{$shiftId}", [
+                'notes' => 'Updated note only',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.shift.starts_at', $originalStartsAt)
+            ->assertJsonPath('data.shift.ends_at', $originalEndsAt)
+            ->assertJsonPath('data.shift.notes', 'Updated note only');
+
+        // 2. Edit ONLY doctor (even if client also echoes unchanged type and date) -> stored times must NOT change
+        $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->patchJson("/api/v1/admin/shifts/{$shiftId}", [
+                'doctor_id' => $this->doctorB->doctor_id,
+                'type' => 'morning',
+                'date' => '2026-12-20',
+                'notes' => 'Reassigned doctor only',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.shift.doctor_id', $this->doctorB->doctor_id)
+            ->assertJsonPath('data.shift.starts_at', $originalStartsAt)
+            ->assertJsonPath('data.shift.ends_at', $originalEndsAt);
+
+        // 3. Explicitly changing the date DOES recalculate using the new preset (07:00-15:00 = 05:00Z-13:00Z)
+        $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->patchJson("/api/v1/admin/shifts/{$shiftId}", [
+                'type' => 'morning',
+                'date' => '2026-12-21',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.shift.starts_at', '2026-12-21T05:00:00Z')
+            ->assertJsonPath('data.shift.ends_at', '2026-12-21T13:00:00Z');
+    }
+
+    public function test_deleting_doctor_mid_shift_truncates_ends_at_in_same_transaction_audits_old_value_and_restore_does_not_extend_it(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-20T10:00:00Z'));
+
+        $baselineTransactionLevel = DB::transactionLevel();
+        $observedTransactionLevel = 0;
+        Event::listen('eloquent.updating: ' . DoctorShift::class, function () use (&$observedTransactionLevel): void {
+            $observedTransactionLevel = DB::transactionLevel();
+        });
+
+        try {
+            $freshAdminToken = $this->admin->createToken('admin-truncate-del', ['doctor', 'admin'])->plainTextToken;
+
+            $inProgressShift = DoctorShift::factory()->create([
+                'doctor_id' => $this->doctorA->doctor_id,
+                'type' => 'morning',
+                'starts_at' => Carbon::parse('2026-12-20T06:00:00Z'),
+                'ends_at' => Carbon::parse('2026-12-20T14:00:00Z'),
+                'created_by' => $this->admin->doctor_id,
+            ]);
+
+            $this->withHeader('Authorization', 'Bearer ' . $freshAdminToken)
+                ->deleteJson('/api/v1/admin/doctors/' . $this->doctorA->doctor_id)
+                ->assertStatus(200);
+
+            // Truncation happened inside the doctor-deletion transaction (strictly deeper than test baseline)
+            $this->assertGreaterThan($baselineTransactionLevel, $observedTransactionLevel);
+
+            $inProgressShift->refresh();
+            $this->assertSame('2026-12-20T10:00:00Z', $inProgressShift->ends_at->copy()->utc()->toIso8601ZuluString());
+
+            // Audit log records the old ends_at and the truncated new ends_at
+            $audit = AuditLog::query()
+                ->where('event', 'admin.shift.updated')
+                ->where('target_type', 'doctor_shift')
+                ->where('target_id', $inProgressShift->id)
+                ->latest('created_at')
+                ->first();
+
+            $this->assertNotNull($audit);
+            $this->assertSame($this->admin->doctor_id, $audit->actor_doctor_id);
+            $this->assertSame('doctor_deactivated', $audit->metadata['reason']);
+            $this->assertSame('2026-12-20T14:00:00Z', $audit->metadata['old']['ends_at']);
+            $this->assertSame('2026-12-20T10:00:00Z', $audit->metadata['new']['ends_at']);
+
+            // Restoring the doctor must NOT extend the shift back to 14:00Z
+            $this->withHeader('Authorization', 'Bearer ' . $freshAdminToken)
+                ->postJson('/api/v1/admin/doctors/' . $this->doctorA->doctor_id . '/restore')
+                ->assertStatus(200);
+
+            $inProgressShift->refresh();
+            $this->assertSame('2026-12-20T10:00:00Z', $inProgressShift->ends_at->copy()->utc()->toIso8601ZuluString());
+
+            // Coverage gap after 10:00Z still exists after restore
+            $shiftsResp = $this->withHeader('Authorization', 'Bearer ' . $freshAdminToken)
+                ->getJson('/api/v1/admin/shifts?from=2026-12-20T06:00:00Z&to=2026-12-20T14:00:00Z')
+                ->assertStatus(200);
+
+            $gaps = $shiftsResp->json('data.coverage_gaps');
+            $this->assertCount(1, $gaps);
+            $this->assertSame('2026-12-20T10:00:00Z', $gaps[0]['starts_at']);
+            $this->assertSame('2026-12-20T14:00:00Z', $gaps[0]['ends_at']);
         } finally {
             Carbon::setTestNow();
         }

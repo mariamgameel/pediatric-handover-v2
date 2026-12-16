@@ -789,7 +789,13 @@ describe('Admin Shift Calendar — Phase 1', () => {
       http.get('/api/v1/admin/shifts/reports/monthly/export', ({ request }) => {
         const url = new URL(request.url);
         csvRequestedMonth = url.searchParams.get('month');
-        return new HttpResponse('month,doctor_id,scheduled_hours\n2026-12,DOC-1001,16.00\n', {
+        const bodyBytes = new TextEncoder().encode(
+          'month,doctor_id,doctor_name,scheduled_hours\n2026-12,DOC-1001,د. سارة أحمد,16.00\n',
+        );
+        const bomBytes = new Uint8Array(3 + bodyBytes.length);
+        bomBytes.set([0xef, 0xbb, 0xbf], 0);
+        bomBytes.set(bodyBytes, 3);
+        return new HttpResponse(bomBytes, {
           status: 200,
           headers: {
             'Content-Type': 'text/csv; charset=UTF-8',
@@ -799,9 +805,15 @@ describe('Admin Shift Calendar — Phase 1', () => {
       }),
     );
 
+    let downloadedBlob: Blob | null = null;
     const origCreateObjectURL = URL.createObjectURL;
     const origRevokeObjectURL = URL.revokeObjectURL;
-    URL.createObjectURL = () => 'blob:mock-csv';
+    URL.createObjectURL = (obj: Blob | MediaSource) => {
+      if (obj instanceof Blob) {
+        downloadedBlob = obj;
+      }
+      return 'blob:mock-csv';
+    };
     URL.revokeObjectURL = () => {};
 
     try {
@@ -824,16 +836,130 @@ describe('Admin Shift Calendar — Phase 1', () => {
       expect(deactivatedRow).toHaveTextContent(en.admin.shifts.deactivatedDoctorTag);
       expect(deactivatedRow).toHaveTextContent('4.00 h');
 
-      // Export CSV button calls monthly export endpoint
+      // Export CSV button calls monthly export endpoint and downloaded blob preserves UTF-8 BOM + Arabic text
       await user.click(
         within(panel).getByRole('button', { name: en.admin.shifts.report.exportCsv }),
       );
       await waitFor(() => {
         expect(csvRequestedMonth).toBe(currentMonth);
+        expect(downloadedBlob).not.toBeNull();
       });
+
+      const rawBytes = await new Promise<Uint8Array>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+        reader.onerror = () => reject(reader.error ?? new Error('Failed to read blob'));
+        reader.readAsArrayBuffer(downloadedBlob!);
+      });
+      expect(Array.from(rawBytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+      const decodedText = new TextDecoder('utf-8').decode(rawBytes);
+      expect(decodedText).toContain('د. سارة أحمد');
     } finally {
       URL.createObjectURL = origCreateObjectURL;
       URL.revokeObjectURL = origRevokeObjectURL;
     }
+  });
+
+  it('omits date, type, and times from PATCH payload when editing only notes or doctor', async () => {
+    const user = userEvent.setup();
+    setupAuth(adminUser);
+
+    const today = getHospitalTodayIsoDate();
+    let lastPatchPayload: Record<string, unknown> | null = null;
+
+    const existingShift: DoctorShift = {
+      id: '01JFN5X0Q2M8T7R4V9W1Y3Z5ED',
+      doctor_id: 'DOC-1001',
+      doctor: {
+        doctor_id: 'DOC-1001',
+        full_name: 'Dr. Nadia Hassan',
+        is_deactivated: false,
+        deleted_at: null,
+      },
+      starts_at: `${today}T05:00:00Z`,
+      ends_at: `${today}T13:00:00Z`,
+      duration_minutes: 480,
+      type: 'morning',
+      notes: 'Old note',
+      series_id: null,
+      created_by: 'DOC-ADMIN',
+      created_at: `${today}T04:00:00Z`,
+      updated_at: `${today}T04:00:00Z`,
+    };
+
+    server.use(
+      http.get('/api/v1/admin/doctors', () =>
+        HttpResponse.json({
+          success: true,
+          message: null,
+          data: activeDoctors,
+          meta: { current_page: 1, per_page: 100, total: 2, last_page: 1 },
+        }),
+      ),
+      http.get('/api/v1/admin/shifts/on-now', () =>
+        HttpResponse.json({
+          success: true,
+          message: null,
+          data: { as_of: `${today}T10:00:00Z`, timezone: 'Africa/Cairo', on_now: [], count: 0 },
+        }),
+      ),
+      http.get('/api/v1/admin/shifts', () =>
+        HttpResponse.json({
+          success: true,
+          message: null,
+          data: {
+            shifts: [existingShift],
+            coverage_gaps: [],
+            range: { from: `${today}T00:00:00Z`, to: `${today}T23:59:59Z`, timezone: 'Africa/Cairo' },
+            presets: {
+              morning: { start: '08:00', end: '16:00' },
+              evening: { start: '16:00', end: '00:00' },
+              night: { start: '00:00', end: '08:00' },
+            },
+          },
+        }),
+      ),
+      http.patch('/api/v1/admin/shifts/:shiftId', async ({ request }) => {
+        lastPatchPayload = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          success: true,
+          message: 'Shift updated successfully.',
+          data: {
+            shift: {
+              ...existingShift,
+              doctor_id: String(lastPatchPayload.doctor_id ?? existingShift.doctor_id),
+              notes: (lastPatchPayload.notes as string | null) ?? null,
+            },
+          },
+        });
+      }),
+    );
+
+    renderApp(undefined, { initialEntries: ['/admin/shifts'] });
+
+    await user.click(await screen.findByTestId(`shift-pill-${existingShift.id}`));
+    const dialog = await screen.findByRole('dialog');
+
+    // Change only doctor and notes (leave type & date untouched)
+    await user.selectOptions(within(dialog).getByLabelText(/Doctor/i), 'DOC-1002');
+    const notesInput = within(dialog).getByLabelText(en.admin.shifts.notesLabel);
+    await user.clear(notesInput);
+    await user.type(notesInput, 'Updated note only');
+    await user.click(within(dialog).getByRole('button', { name: en.admin.shifts.saveEdit }));
+
+    await waitFor(() => {
+      expect(lastPatchPayload).not.toBeNull();
+    });
+
+    expect(lastPatchPayload).toEqual({
+      doctor_id: 'DOC-1002',
+      notes: 'Updated note only',
+    });
+    expect(lastPatchPayload).not.toHaveProperty('date');
+    expect(lastPatchPayload).not.toHaveProperty('type');
+    expect(lastPatchPayload).not.toHaveProperty('starts_at');
+    expect(lastPatchPayload).not.toHaveProperty('ends_at');
+    expect(lastPatchPayload).not.toHaveProperty('local_starts_at');
+    expect(lastPatchPayload).not.toHaveProperty('local_ends_at');
   });
 });

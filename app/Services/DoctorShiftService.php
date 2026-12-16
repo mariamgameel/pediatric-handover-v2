@@ -196,15 +196,27 @@ class DoctorShiftService
             // Re-check eligibility AFTER locking
             $this->assertDoctorEligible($targetDoctor);
 
+            $oldType = (string) $shift->type;
             $newType = array_key_exists('type', $data) && $data['type'] !== null
                 ? strtolower(trim((string) $data['type']))
-                : (string) $shift->type;
+                : $oldType;
 
-            $hasTimeChange = ! empty($data['date'])
-                || ! empty($data['starts_at'])
+            $currentLocalDate = $shift->starts_at
+                ->copy()
+                ->utc()
+                ->setTimezone(HospitalShiftTime::timezone())
+                ->format('Y-m-d');
+
+            $hasExplicitOrLocalTime = ! empty($data['starts_at'])
                 || ! empty($data['ends_at'])
                 || ! empty($data['local_starts_at'])
                 || ! empty($data['local_ends_at']);
+
+            $hasDateInput = ! empty($data['date']);
+            $dateOrTypeChanged = $hasDateInput
+                && ($newType === 'custom' || $newType !== $oldType || (string) $data['date'] !== $currentLocalDate);
+
+            $hasTimeChange = $hasExplicitOrLocalTime || $dateOrTypeChanged;
 
             $dstNote = null;
             if ($hasTimeChange) {
@@ -238,7 +250,6 @@ class DoctorShiftService
 
             $oldEndsAt = $shift->ends_at->copy()->utc();
             $oldStartsAt = $shift->starts_at->copy()->utc();
-            $oldType = (string) $shift->type;
 
             $shift->forceFill([
                 'doctor_id' => $newDoctorId,
@@ -1112,6 +1123,9 @@ class DoctorShiftService
         if ($handle === false) {
             return ['csv' => '', 'count' => 0, 'month' => $month];
         }
+
+        // Prepend UTF-8 BOM so Microsoft Excel detects UTF-8 (e.g. Arabic doctor names) automatically
+        fwrite($handle, "\xEF\xBB\xBF");
 
         fputcsv($handle, [
             'month',

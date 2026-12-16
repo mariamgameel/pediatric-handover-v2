@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\AuditService;
 use Database\Factories\DoctorFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -80,11 +81,49 @@ class Doctor extends Authenticatable
         });
 
         static::deleted(function (self $doctor): void {
+            $deletedAt = ($doctor->deleted_at ?? now())->copy()->utc()->startOfSecond();
+
             $doctor->tokens()->delete();
             $doctor->deviceTokens()->delete();
+
+            // Remove shifts that have not started yet
             $doctor->shifts()
-                ->where('starts_at', '>', now()->utc())
+                ->where('starts_at', '>=', $deletedAt)
                 ->delete();
+
+            // Truncate any in-progress shifts to the deletion time in the same transaction
+            // and record the old and new values in the audit log.
+            $inProgressShifts = $doctor->shifts()
+                ->where('starts_at', '<', $deletedAt)
+                ->where('ends_at', '>', $deletedAt)
+                ->lockForUpdate()
+                ->get();
+
+            if ($inProgressShifts->isNotEmpty()) {
+                $auditService = app(AuditService::class);
+                $request = app()->bound('request') ? request() : null;
+                $actor = $request?->user();
+                $actorDoctorId = $actor instanceof self ? $actor->doctor_id : null;
+                $ipAddress = $request?->ip();
+
+                foreach ($inProgressShifts as $shift) {
+                    $oldSnapshot = $shift->toAuditSnapshot();
+                    $shift->forceFill(['ends_at' => $deletedAt])->save();
+
+                    $auditService->record(
+                        event: 'admin.shift.updated',
+                        actorDoctorId: $actorDoctorId,
+                        targetType: 'doctor_shift',
+                        targetId: $shift->id,
+                        metadata: [
+                            'reason' => 'doctor_deactivated',
+                            'old' => $oldSnapshot,
+                            'new' => $shift->toAuditSnapshot(),
+                        ],
+                        ipAddress: $ipAddress,
+                    );
+                }
+            }
         });
     }
 

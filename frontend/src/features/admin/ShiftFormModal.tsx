@@ -207,26 +207,53 @@ export function ShiftFormModal({
     setConflicts([]);
 
     const trimmedNotes = notes.trim();
-    const basePayload =
-      shiftType === 'custom'
-        ? {
-            doctor_id: doctorId,
-            type: shiftType,
-            local_starts_at: localStartsAt,
-            local_ends_at: localEndsAt,
-            notes: trimmedNotes !== '' ? trimmedNotes : null,
-          }
-        : {
-            doctor_id: doctorId,
-            type: shiftType,
-            date,
-            notes: trimmedNotes !== '' ? trimmedNotes : null,
-          };
+    const normalizedNotes = trimmedNotes !== '' ? trimmedNotes : null;
 
     if (editingShift) {
-      updateMutation.mutate({ id: editingShift.id, payload: basePayload });
+      const initialStartParts = getHospitalDateTimeParts(editingShift.starts_at);
+      const initialEndParts = getHospitalDateTimeParts(editingShift.ends_at);
+      const typeChanged = shiftType !== editingShift.type;
+      const dateChanged = shiftType !== 'custom' && date !== initialStartParts.date;
+      const customTimesChanged =
+        shiftType === 'custom' &&
+        (localStartsAt !== initialStartParts.localInput ||
+          localEndsAt !== initialEndParts.localInput);
+      const timeOrTypeChanged = typeChanged || dateChanged || customTimesChanged;
+
+      const updatePayload: adminShiftsApi.UpdateShiftPayload = {
+        doctor_id: doctorId,
+        notes: normalizedNotes,
+      };
+
+      if (timeOrTypeChanged) {
+        updatePayload.type = shiftType;
+        if (shiftType === 'custom') {
+          updatePayload.local_starts_at = localStartsAt;
+          updatePayload.local_ends_at = localEndsAt;
+        } else {
+          updatePayload.date = date;
+        }
+      }
+
+      updateMutation.mutate({ id: editingShift.id, payload: updatePayload });
     } else {
-      createMutation.mutate(basePayload);
+      const createPayload: adminShiftsApi.StoreShiftPayload =
+        shiftType === 'custom'
+          ? {
+              doctor_id: doctorId,
+              type: shiftType,
+              local_starts_at: localStartsAt,
+              local_ends_at: localEndsAt,
+              notes: normalizedNotes,
+            }
+          : {
+              doctor_id: doctorId,
+              type: shiftType,
+              date,
+              notes: normalizedNotes,
+            };
+
+      createMutation.mutate(createPayload);
     }
   };
 
