@@ -13,6 +13,7 @@ use App\Models\ClinicalUpdate;
 use App\Models\Doctor;
 use App\Services\AuditService;
 use App\Services\ClinicalUpdateService;
+use App\Services\PushNotificationService;
 use App\Support\ApiResponse;
 use App\Support\ClientCapabilities;
 use Illuminate\Http\JsonResponse;
@@ -25,6 +26,7 @@ class ClinicalUpdateController extends Controller
     public function __construct(
         protected ClinicalUpdateService $clinicalUpdateService,
         protected AuditService $auditService,
+        protected PushNotificationService $pushNotificationService,
     ) {
     }
 
@@ -158,6 +160,8 @@ class ClinicalUpdateController extends Controller
                 ipAddress: $request->ip(),
                 level: 'warning',
             );
+
+            $this->pushNotificationService->notifyUrgentClinicalUpdate($update, $author);
         }
 
         return ApiResponse::success([

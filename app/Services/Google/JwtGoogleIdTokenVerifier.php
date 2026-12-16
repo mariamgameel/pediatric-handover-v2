@@ -178,7 +178,8 @@ class JwtGoogleIdTokenVerifier implements GoogleIdTokenVerifier
     }
 
     /**
-     * Retrieve the list of allowed Google Client IDs.
+     * Retrieve the merged, deduplicated list of allowed Google Client IDs
+     * from both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_IDS.
      *
      * @return list<string>
      */
@@ -186,14 +187,12 @@ class JwtGoogleIdTokenVerifier implements GoogleIdTokenVerifier
     {
         /** @var list<string> $clientIds */
         $clientIds = config('services.google.client_ids', []);
+        $singleId = trim((string) config('services.google.client_id', ''));
 
-        if (empty($clientIds)) {
-            $singleId = (string) config('services.google.client_id', '');
-            if ($singleId !== '') {
-                $clientIds = [$singleId];
-            }
+        if ($singleId !== '') {
+            $clientIds[] = $singleId;
         }
 
-        return array_values(array_filter(array_map('trim', $clientIds)));
+        return array_values(array_unique(array_filter(array_map('trim', $clientIds))));
     }
 }

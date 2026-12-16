@@ -42,4 +42,10 @@ return [
         'client_ids' => array_values(array_filter(array_map('trim', explode(',', (string) env('GOOGLE_CLIENT_IDS', env('GOOGLE_CLIENT_ID', '')))))),
     ],
 
+    'firebase' => [
+        'enabled' => filter_var(env('FIREBASE_PUSH_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'project_id' => env('FIREBASE_PROJECT_ID'),
+        'credentials_path' => env('FIREBASE_CREDENTIALS'),
+    ],
+
 ];

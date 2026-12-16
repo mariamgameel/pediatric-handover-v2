@@ -10,6 +10,7 @@ use App\Http\Resources\AdminDoctorResource;
 use App\Models\Doctor;
 use App\Services\AdminAccountService;
 use App\Services\AuditService;
+use App\Services\PushNotificationService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ class DoctorController extends Controller
     public function __construct(
         protected AdminAccountService $adminAccountService,
         protected AuditService $auditService,
+        protected PushNotificationService $pushNotificationService,
     ) {
     }
 
@@ -376,6 +378,8 @@ class DoctorController extends Controller
             targetId: $doctor->doctor_id,
             ipAddress: $request->ip(),
         );
+
+        $this->pushNotificationService->notifyDoctorApproved($doctor);
 
         return ApiResponse::success([
             'doctor' => new AdminDoctorResource($doctor),

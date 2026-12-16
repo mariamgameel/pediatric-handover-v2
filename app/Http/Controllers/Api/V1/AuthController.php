@@ -16,6 +16,7 @@ use App\Http\Resources\DoctorResource;
 use App\Models\Doctor;
 use App\Services\AuditService;
 use App\Services\PasswordResetService;
+use App\Services\PushNotificationService;
 use App\Support\ApiResponse;
 use App\Support\DatabaseErrors;
 use Illuminate\Database\QueryException;
@@ -31,6 +32,7 @@ class AuthController extends Controller
 {
     public function __construct(
         protected AuditService $auditService,
+        protected PushNotificationService $pushNotificationService,
     ) {
     }
     /**
@@ -82,6 +84,8 @@ class AuthController extends Controller
             targetId: $doctor->doctor_id,
             ipAddress: $request->ip(),
         );
+
+        $this->pushNotificationService->notifyAdminsOfPendingRegistration($doctor);
 
         return ApiResponse::success([
             'doctor' => new DoctorResource($doctor),
@@ -367,6 +371,8 @@ class AuthController extends Controller
             ipAddress: $request->ip(),
         );
 
+        $this->pushNotificationService->notifyAdminsOfPendingRegistration($doctor);
+
         return ApiResponse::success([
             'doctor' => new DoctorResource($doctor),
         ], 'Registration submitted and pending administrator approval.', 202);
@@ -391,6 +397,11 @@ class AuthController extends Controller
     public function logout(Request $request): JsonResponse
     {
         $doctor = $request->user();
+        $deviceToken = $request->input('device_token');
+        if ($doctor !== null && is_string($deviceToken) && trim($deviceToken) !== '') {
+            $this->pushNotificationService->unregisterToken($doctor, $deviceToken);
+        }
+
         $doctor?->currentAccessToken()?->delete();
         auth()->forgetGuards();
 
@@ -412,6 +423,7 @@ class AuthController extends Controller
     {
         $doctor = $request->user();
         $doctor?->tokens()->delete();
+        $doctor?->deviceTokens()->delete();
         auth()->forgetGuards();
 
         $this->auditService->record(

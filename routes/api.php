@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\Admin\DoctorController as AdminDoctorController;
 use App\Http\Controllers\Api\V1\Admin\PatientController as AdminPatientController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ClinicalUpdateController;
+use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\DoctorDirectoryController;
 use App\Http\Controllers\Api\V1\PatientController;
 use App\Http\Controllers\Api\V1\ProfileController;
@@ -60,6 +61,16 @@ Route::prefix('v1')->group(function (): void {
         Route::put('profile/password', [ProfileController::class, 'changePassword'])
             ->middleware('throttle:api-password-change')
             ->name('api.v1.profile.password.update');
+
+        // Push notification device tokens (Android, iOS, Web FCM tokens)
+        Route::prefix('devices')->middleware('throttle:api-profile')->group(function (): void {
+            Route::get('tokens', [DeviceTokenController::class, 'index'])
+                ->name('api.v1.devices.tokens.index');
+            Route::post('tokens', [DeviceTokenController::class, 'store'])
+                ->name('api.v1.devices.tokens.store');
+            Route::delete('tokens', [DeviceTokenController::class, 'destroy'])
+                ->name('api.v1.devices.tokens.destroy');
+        });
 
         $patientIdPattern = trim(trim((string) config('hospital.patient_id_pattern', '/^[A-Za-z0-9\-_]+$/'), '/'), '^$');
         $doctorIdPattern = trim(trim((string) config('hospital.doctor_id_pattern', '/^[A-Za-z0-9\-_]+$/'), '/'), '^$');

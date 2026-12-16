@@ -16,6 +16,8 @@
 /deploy
 /node_modules
 /storage/*.key
+/storage/app/firebase-*.json
+/storage/app/private/firebase-*.json
 /storage/pail
 /vendor
 _ide_helper.php

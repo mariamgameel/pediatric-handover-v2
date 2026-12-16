@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Contracts\FcmNotificationSender;
 use App\Contracts\GoogleIdTokenVerifier;
 use App\Models\AuditLog;
 use App\Models\ClinicalUpdate;
@@ -13,6 +14,7 @@ use App\Policies\AuditLogPolicy;
 use App\Policies\ClinicalUpdatePolicy;
 use App\Policies\DoctorPolicy;
 use App\Policies\PatientPolicy;
+use App\Services\Firebase\FcmHttpV1Sender;
 use App\Services\Google\JwtGoogleIdTokenVerifier;
 use App\Support\OpenApiDocumentEnricher;
 use Dedoc\Scramble\Scramble;
@@ -33,6 +35,7 @@ class AppServiceProvider extends ServiceProvider
         config(['sanctum.routes' => false]);
 
         $this->app->bind(GoogleIdTokenVerifier::class, JwtGoogleIdTokenVerifier::class);
+        $this->app->bind(FcmNotificationSender::class, FcmHttpV1Sender::class);
     }
 
     /**

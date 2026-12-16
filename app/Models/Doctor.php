@@ -81,6 +81,7 @@ class Doctor extends Authenticatable
 
         static::deleted(function (self $doctor): void {
             $doctor->tokens()->delete();
+            $doctor->deviceTokens()->delete();
         });
     }
 
@@ -90,6 +91,14 @@ class Doctor extends Authenticatable
     public function clinicalUpdates(): HasMany
     {
         return $this->hasMany(ClinicalUpdate::class, 'doctor_id', 'doctor_id');
+    }
+
+    /**
+     * @return HasMany<DoctorDeviceToken, $this>
+     */
+    public function deviceTokens(): HasMany
+    {
+        return $this->hasMany(DoctorDeviceToken::class, 'doctor_id', 'doctor_id');
     }
 
     /**

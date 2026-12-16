@@ -39,6 +39,7 @@ class OpenApiDocumentEnricher
         $openApi->tags = [
             new Tag('Authentication', 'Registration, email/password login, Google Sign-In, password reset, and token lifecycle.'),
             new Tag('Profile', 'Authenticated doctor account info, password changes, and explicit Google account linking.'),
+            new Tag('Devices', 'Firebase Cloud Messaging (FCM) device token registration for Android, iOS, and Web push notifications.'),
             new Tag('Patients', 'Read-only patient listing and details for active doctors.'),
             new Tag('Clinical Updates', 'Append-only patient handover timeline, cross-patient shift feed, idempotent submission, and corrections.'),
             new Tag('Doctors Directory', 'Minimal approved/deactivated doctor directory for clinical author filters.'),
@@ -59,6 +60,7 @@ class OpenApiDocumentEnricher
     private function registerComponentSchemas(Components $components): void
     {
         $components->addSchema('DoctorResource', Schema::fromType($this->doctorResourceType()));
+        $components->addSchema('DeviceTokenResource', Schema::fromType($this->deviceTokenResourceType()));
         $components->addSchema('AdminDoctorResource', Schema::fromType($this->adminDoctorResourceType()));
         $components->addSchema('DoctorDirectoryResource', Schema::fromType($this->doctorDirectoryResourceType()));
         $components->addSchema('PatientResource', Schema::fromType($this->patientResourceType()));
@@ -211,6 +213,42 @@ class OpenApiDocumentEnricher
                     $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
                     $this->errorResponse(403, 'Password change blocked for Google-only accounts (`password_change_not_allowed`).', $components),
                     $this->errorResponse(422, 'Wrong `current_password`, reused password, or password policy violation (`validation_failed`).', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'GET /devices/tokens':
+                $operation->tags = ['Devices'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(200, 'Registered push notification devices for the authenticated doctor.', $this->objectOf([
+                        'devices' => (new ArrayType())->setItems($this->ref('DeviceTokenResource', $components)),
+                    ])),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Pending approval (`account_pending_approval`).', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'POST /devices/tokens':
+                $operation->tags = ['Devices'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(200, 'FCM device token registered or refreshed for push notifications.', $this->objectOf([
+                        'device' => $this->ref('DeviceTokenResource', $components),
+                    ])),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Pending approval (`account_pending_approval`).', $components),
+                    $this->errorResponse(422, 'Validation failed (`validation_failed`), including unsupported platform or short token.', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'DELETE /devices/tokens':
+                $operation->tags = ['Devices'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(200, 'FCM device token unregistered from push notifications.', null),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Pending approval (`account_pending_approval`).', $components),
+                    $this->errorResponse(422, 'Validation failed (`validation_failed`).', $components),
                     $this->rateLimitResponse($components),
                 ]);
                 break;
@@ -831,6 +869,18 @@ class OpenApiDocumentEnricher
             ->addProperty('created_at', (new StringType())->format('date-time')->example('2026-12-15T10:00:00Z'))
             ->addProperty('corrections_count', (new IntegerType())->example(0))
             ->setRequired(['update_id', 'patient_id', 'patient', 'content', 'is_urgent', 'urgency_reason', 'observations', 'author', 'corrects_update_id', 'created_at', 'corrections_count']);
+    }
+
+    private function deviceTokenResourceType(): ObjectType
+    {
+        return (new ObjectType())
+            ->addProperty('id', (new IntegerType())->example(1))
+            ->addProperty('platform', (new StringType())->enum(['android', 'ios', 'web'])->example('android'))
+            ->addProperty('device_name', (new StringType())->nullable(true)->example('Ward Pixel 8'))
+            ->addProperty('last_used_at', (new StringType())->format('date-time')->nullable(true)->example('2026-12-16T10:00:00Z'))
+            ->addProperty('created_at', (new StringType())->format('date-time')->nullable(true)->example('2026-12-16T10:00:00Z'))
+            ->addProperty('updated_at', (new StringType())->format('date-time')->nullable(true)->example('2026-12-16T10:00:00Z'))
+            ->setRequired(['id', 'platform', 'device_name', 'last_used_at', 'created_at', 'updated_at']);
     }
 
     private function pageMetaType(): ObjectType
