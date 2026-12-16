@@ -99,6 +99,16 @@ return Application::configure(basePath: dirname(__DIR__))
                 );
             }
 
+            if ($e instanceof \App\Exceptions\ShiftOverlapException) {
+                return ApiResponse::error(
+                    $e->getMessage(),
+                    'shift_overlap',
+                    409,
+                    null,
+                    $e->conflicts !== [] ? ['conflicts' => $e->conflicts] : null
+                );
+            }
+
             if ($e instanceof AuthorizationException || $e instanceof AccessDeniedHttpException) {
                 return ApiResponse::error('This action is unauthorized.', 'forbidden', 403);
             }

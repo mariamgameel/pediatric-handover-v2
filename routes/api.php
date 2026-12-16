@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\V1\Admin\AuditLogController as AdminAuditLogController;
 use App\Http\Controllers\Api\V1\Admin\DoctorController as AdminDoctorController;
 use App\Http\Controllers\Api\V1\Admin\PatientController as AdminPatientController;
+use App\Http\Controllers\Api\V1\Admin\ShiftController as AdminShiftController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ClinicalUpdateController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
@@ -120,7 +121,7 @@ Route::prefix('v1')->group(function (): void {
             ->name('api.v1.updates.show');
 
         // Admin routes
-        Route::middleware('admin')->prefix('admin')->group(function () use ($patientIdPattern, $doctorIdPattern): void {
+        Route::middleware('admin')->prefix('admin')->group(function () use ($patientIdPattern, $doctorIdPattern, $ulidPattern): void {
             // Patient write routes
             Route::middleware('throttle:api-admin-write')->group(function () use ($patientIdPattern): void {
                 Route::post('patients', [AdminPatientController::class, 'store'])
@@ -162,6 +163,22 @@ Route::prefix('v1')->group(function (): void {
             Route::get('audit-logs/export', [AdminAuditLogController::class, 'export'])
                 ->middleware('throttle:api-admin-write')
                 ->name('api.v1.admin.audit-logs.export');
+
+            // Doctor shift calendar (Admin only)
+            Route::get('shifts', [AdminShiftController::class, 'index'])
+                ->middleware('throttle:api-admin-read')
+                ->name('api.v1.admin.shifts.index');
+
+            Route::middleware('throttle:api-admin-write')->group(function () use ($ulidPattern): void {
+                Route::post('shifts', [AdminShiftController::class, 'store'])
+                    ->name('api.v1.admin.shifts.store');
+                Route::patch('shifts/{shift_id}', [AdminShiftController::class, 'update'])
+                    ->where('shift_id', $ulidPattern)
+                    ->name('api.v1.admin.shifts.update');
+                Route::delete('shifts/{shift_id}', [AdminShiftController::class, 'destroy'])
+                    ->where('shift_id', $ulidPattern)
+                    ->name('api.v1.admin.shifts.destroy');
+            });
         });
     });
 });

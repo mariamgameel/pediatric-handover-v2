@@ -63,6 +63,9 @@ export default defineConfig(({ command, mode }) => {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
       css: false,
+      env: {
+        VITE_GOOGLE_CLIENT_ID: '',
+      },
     },
   };
 });

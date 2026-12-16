@@ -199,7 +199,58 @@ export interface DoctorDirectoryEntry {
   is_deactivated: boolean;
 }
 
-export type AuditTargetType = 'doctor' | 'patient' | 'clinical_update' | 'audit_log';
+export type AuditTargetType =
+  | 'doctor'
+  | 'patient'
+  | 'clinical_update'
+  | 'audit_log'
+  | 'doctor_shift';
+
+export type ShiftType = 'morning' | 'evening' | 'night' | 'custom';
+
+export interface ShiftPreset {
+  start: string;
+  end: string;
+}
+
+export interface DoctorShiftDoctor {
+  doctor_id: string;
+  full_name: string;
+  is_deactivated: boolean;
+  deleted_at: string | null;
+}
+
+export interface DoctorShift {
+  id: string;
+  doctor_id: string;
+  doctor: DoctorShiftDoctor | null;
+  starts_at: string;
+  ends_at: string;
+  duration_minutes: number;
+  type: ShiftType;
+  notes: string | null;
+  series_id: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ShiftCoverageGap {
+  starts_at: string;
+  ends_at: string;
+  duration_minutes: number;
+}
+
+export interface ShiftsListResponseData {
+  shifts: DoctorShift[];
+  coverage_gaps: ShiftCoverageGap[];
+  range: {
+    from: string;
+    to: string;
+    timezone: string;
+  };
+  presets: Record<'morning' | 'evening' | 'night', ShiftPreset>;
+}
 
 export interface AuditLogEntry {
   audit_id: string;

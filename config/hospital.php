@@ -130,4 +130,38 @@ return [
         env('HOSPITAL_REQUIRE_OBSERVATION_CAPABILITY', false),
         FILTER_VALIDATE_BOOLEAN
     ),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Admin Doctor Shift Calendar Settings
+    |--------------------------------------------------------------------------
+    |
+    | Preset wall-clock times are evaluated in `hospital.timezone`.
+    | End times <= start times (e.g. 16:00-00:00) cross midnight to the next day.
+    |
+    */
+    'shift_types' => [
+        'morning',
+        'evening',
+        'night',
+        'custom',
+    ],
+
+    'shift_presets' => [
+        'morning' => [
+            'start' => '08:00',
+            'end' => '16:00',
+        ],
+        'evening' => [
+            'start' => '16:00',
+            'end' => '00:00',
+        ],
+        'night' => [
+            'start' => '00:00',
+            'end' => '08:00',
+        ],
+    ],
+
+    'shift_max_duration_hours' => 24,
+    'shift_max_query_days' => 62,
 ];

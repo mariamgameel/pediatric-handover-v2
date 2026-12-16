@@ -9,10 +9,12 @@ use App\Contracts\GoogleIdTokenVerifier;
 use App\Models\AuditLog;
 use App\Models\ClinicalUpdate;
 use App\Models\Doctor;
+use App\Models\DoctorShift;
 use App\Models\Patient;
 use App\Policies\AuditLogPolicy;
 use App\Policies\ClinicalUpdatePolicy;
 use App\Policies\DoctorPolicy;
+use App\Policies\DoctorShiftPolicy;
 use App\Policies\PatientPolicy;
 use App\Services\Firebase\FcmHttpV1Sender;
 use App\Services\Google\JwtGoogleIdTokenVerifier;
@@ -47,6 +49,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Doctor::class, DoctorPolicy::class);
         Gate::policy(ClinicalUpdate::class, ClinicalUpdatePolicy::class);
         Gate::policy(AuditLog::class, AuditLogPolicy::class);
+        Gate::policy(DoctorShift::class, DoctorShiftPolicy::class);
 
         Scramble::configure()
             ->withDocumentTransformers([

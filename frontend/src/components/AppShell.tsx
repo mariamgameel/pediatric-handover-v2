@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
+  CalendarDays,
   LogOut,
   Menu,
   Moon,
@@ -58,6 +59,7 @@ export function AppShell() {
       showPendingBadge: true,
     },
     { to: '/admin/patients', label: t.nav.adminPatients, icon: UserCog },
+    { to: '/admin/shifts', label: t.nav.adminShifts, icon: CalendarDays },
     { to: '/admin/audit-logs', label: t.nav.adminAuditLogs, icon: ScrollText },
   ];
   const mobileDrawerRef = useRef<HTMLElement | null>(null);

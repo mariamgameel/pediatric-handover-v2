@@ -46,6 +46,7 @@ class OpenApiDocumentEnricher
             new Tag('Admin — Doctors', 'Administrator approval, deactivation, restoration, and inspection of doctor accounts.'),
             new Tag('Admin — Patients', 'Administrator patient record creation, updates (patient_id immutable), and safe deletion.'),
             new Tag('Admin — Audit Logs', 'Administrator read-only review and CSV export of minimized, immutable audit records.'),
+            new Tag('Admin — Shifts', 'Administrator-only doctor shift calendar, coverage gap analysis, and scheduling.'),
         ];
 
         $this->registerComponentSchemas($openApi->components);
@@ -73,6 +74,8 @@ class OpenApiDocumentEnricher
         $components->addSchema('ClinicalUpdateResource', Schema::fromType($this->clinicalUpdateResourceType($components)));
         $components->addSchema('RecentClinicalUpdateResource', Schema::fromType($this->recentClinicalUpdateResourceType($components)));
         $components->addSchema('AuditLogResource', Schema::fromType($this->auditLogResourceType()));
+        $components->addSchema('DoctorShiftResource', Schema::fromType($this->doctorShiftResourceType()));
+        $components->addSchema('CoverageGapResource', Schema::fromType($this->coverageGapResourceType()));
         $components->addSchema('PageMeta', Schema::fromType($this->pageMetaType()));
         $components->addSchema('CursorMeta', Schema::fromType($this->cursorMetaType()));
         $components->addSchema('ErrorEnvelope', Schema::fromType($this->errorEnvelopeType()));
@@ -549,6 +552,66 @@ class OpenApiDocumentEnricher
                     $this->rateLimitResponse($components),
                 ]);
                 break;
+
+            case 'GET /admin/shifts':
+                $operation->tags = ['Admin — Shifts'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(200, 'Shifts overlapping `[from, to)` along with 24-hour coverage gaps and shift presets.', $this->objectOf([
+                        'shifts' => (new ArrayType())->setItems($this->ref('DoctorShiftResource', $components)),
+                        'coverage_gaps' => (new ArrayType())->setItems($this->ref('CoverageGapResource', $components)),
+                        'range' => $this->objectOf([
+                            'from' => (new StringType())->format('date-time'),
+                            'to' => (new StringType())->format('date-time'),
+                            'timezone' => (new StringType())->example('Africa/Cairo'),
+                        ]),
+                        'presets' => new ObjectType(),
+                    ])),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Administrator access required (`forbidden`).', $components),
+                    $this->errorResponse(422, 'Invalid or overly wide date range (`validation_failed`).', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'POST /admin/shifts':
+                $operation->tags = ['Admin — Shifts'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(201, 'Shift created successfully.', $this->objectOf([
+                        'shift' => $this->ref('DoctorShiftResource', $components),
+                    ])),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Administrator access required (`forbidden`).', $components),
+                    $this->errorResponse(409, 'Shift overlaps an existing shift for this doctor (`shift_overlap`).', $components),
+                    $this->errorResponse(422, 'Validation failed (`validation_failed`), including ineligible doctor, invalid duration (>24h), or missing timezone offset.', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'PATCH /admin/shifts/{shift_id}':
+                $operation->tags = ['Admin — Shifts'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(200, 'Shift updated successfully.', $this->objectOf([
+                        'shift' => $this->ref('DoctorShiftResource', $components),
+                    ])),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Administrator access required (`forbidden`).', $components),
+                    $this->errorResponse(404, 'Shift not found (`not_found`).', $components),
+                    $this->errorResponse(409, 'Updated shift overlaps an existing shift for the doctor (`shift_overlap`).', $components),
+                    $this->errorResponse(422, 'Validation failed (`validation_failed`).', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'DELETE /admin/shifts/{shift_id}':
+                $operation->tags = ['Admin — Shifts'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(200, 'Shift deleted successfully.', null),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Administrator access required (`forbidden`).', $components),
+                    $this->errorResponse(404, 'Shift not found (`not_found`).', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
         }
     }
 
@@ -881,6 +944,40 @@ class OpenApiDocumentEnricher
             ->addProperty('created_at', (new StringType())->format('date-time')->nullable(true)->example('2026-12-16T10:00:00Z'))
             ->addProperty('updated_at', (new StringType())->format('date-time')->nullable(true)->example('2026-12-16T10:00:00Z'))
             ->setRequired(['id', 'platform', 'device_name', 'last_used_at', 'created_at', 'updated_at']);
+    }
+
+    private function doctorShiftResourceType(): ObjectType
+    {
+        $doctorObj = (new ObjectType())
+            ->addProperty('doctor_id', (new StringType())->example('DOC-10001'))
+            ->addProperty('full_name', (new StringType())->example('Dr. Nadia Hassan'))
+            ->addProperty('is_deactivated', (new BooleanType())->example(false))
+            ->addProperty('deleted_at', (new StringType())->format('date-time')->nullable(true)->example(null))
+            ->setRequired(['doctor_id', 'full_name', 'is_deactivated', 'deleted_at']);
+
+        return (new ObjectType())
+            ->addProperty('id', (new StringType())->example('01JFN5X0Q2M8T7R4V9W1Y3Z5AB'))
+            ->addProperty('doctor_id', (new StringType())->example('DOC-10001'))
+            ->addProperty('doctor', $doctorObj->nullable(true))
+            ->addProperty('starts_at', (new StringType())->format('date-time')->example('2026-12-16T06:00:00Z'))
+            ->addProperty('ends_at', (new StringType())->format('date-time')->example('2026-12-16T14:00:00Z'))
+            ->addProperty('duration_minutes', (new IntegerType())->example(480))
+            ->addProperty('type', (new StringType())->enum(['morning', 'evening', 'night', 'custom'])->example('morning'))
+            ->addProperty('notes', (new StringType())->nullable(true)->example('NICU primary coverage'))
+            ->addProperty('series_id', (new StringType())->nullable(true)->example(null))
+            ->addProperty('created_by', (new StringType())->example('DOC-ADMIN-01'))
+            ->addProperty('created_at', (new StringType())->format('date-time')->example('2026-12-16T05:00:00Z'))
+            ->addProperty('updated_at', (new StringType())->format('date-time')->example('2026-12-16T05:00:00Z'))
+            ->setRequired(['id', 'doctor_id', 'doctor', 'starts_at', 'ends_at', 'duration_minutes', 'type', 'notes', 'series_id', 'created_by', 'created_at', 'updated_at']);
+    }
+
+    private function coverageGapResourceType(): ObjectType
+    {
+        return (new ObjectType())
+            ->addProperty('starts_at', (new StringType())->format('date-time')->example('2026-12-16T14:00:00Z'))
+            ->addProperty('ends_at', (new StringType())->format('date-time')->example('2026-12-16T22:00:00Z'))
+            ->addProperty('duration_minutes', (new IntegerType())->example(480))
+            ->setRequired(['starts_at', 'ends_at', 'duration_minutes']);
     }
 
     private function pageMetaType(): ObjectType

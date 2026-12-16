@@ -45,6 +45,9 @@ const COMMON_EVENTS = [
   'admin.patient.deleted',
   'patient.status.changed',
   'clinical_update.flagged_urgent',
+  'admin.shift.created',
+  'admin.shift.updated',
+  'admin.shift.deleted',
   'admin.audit.exported',
 ] as const;
 
@@ -85,6 +88,8 @@ function AuditLogRow({ entry }: { entry: AuditLogEntry }) {
         return t.admin.auditLogs.targetTypeClinicalUpdate;
       case 'audit_log':
         return t.admin.auditLogs.targetTypeAuditLog;
+      case 'doctor_shift':
+        return t.admin.auditLogs.targetTypeDoctorShift;
       default:
         return '';
     }

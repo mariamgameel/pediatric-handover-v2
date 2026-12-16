@@ -176,3 +176,184 @@ export function formatPediatricAge(
 
   return `${years}y ${months}m`;
 }
+
+export function formatHospitalTime(
+  isoUtcString: string | null | undefined,
+  locale: Locale = getCurrentLocale(),
+): string {
+  if (!isoUtcString) {
+    return '—';
+  }
+
+  const date = new Date(isoUtcString);
+  if (Number.isNaN(date.getTime())) {
+    return '—';
+  }
+
+  return new Intl.DateTimeFormat(intlLocaleFor(locale), {
+    timeZone: env.hospitalTimezone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+}
+
+/**
+ * Extract `YYYY-MM-DD` and `HH:MM` parts of a UTC ISO instant in the hospital timezone.
+ */
+export function getHospitalDateTimeParts(isoUtcString: string): {
+  date: string;
+  time: string;
+  localInput: string;
+} {
+  const d = new Date(isoUtcString);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: env.hospitalTimezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+
+  const year = parts.find((p) => p.type === 'year')?.value ?? '1970';
+  const month = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const day = parts.find((p) => p.type === 'day')?.value ?? '01';
+  const rawHour = parts.find((p) => p.type === 'hour')?.value ?? '00';
+  const hour = rawHour === '24' ? '00' : rawHour;
+  const minute = parts.find((p) => p.type === 'minute')?.value ?? '00';
+
+  const date = `${year}-${month}-${day}`;
+  const time = `${hour}:${minute}`;
+
+  return {
+    date,
+    time,
+    localInput: `${date}T${time}`,
+  };
+}
+
+export function addCalendarDays(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const utc = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, (d ?? 1) + deltaDays));
+  return utc.toISOString().slice(0, 10);
+}
+
+export function getCalendarDayOfWeek(isoDate: string): number {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1)).getUTCDay();
+}
+
+/**
+ * Return the Monday–Sunday 7-day array (`YYYY-MM-DD[]`) containing `anchorIsoDate`.
+ */
+export function getWeekDates(anchorIsoDate: string): string[] {
+  const dow = getCalendarDayOfWeek(anchorIsoDate); // 0=Sun..6=Sat
+  const offsetToMonday = dow === 0 ? -6 : 1 - dow;
+  const monday = addCalendarDays(anchorIsoDate, offsetToMonday);
+  return Array.from({ length: 7 }, (_, i) => addCalendarDays(monday, i));
+}
+
+/**
+ * Return all calendar dates (`YYYY-MM-DD[]`) for a full Monday–Sunday month grid
+ * (35 or 42 cells) covering the month of `anchorIsoDate`.
+ */
+export function getMonthGridDates(anchorIsoDate: string): {
+  year: number;
+  month: number;
+  dates: string[];
+} {
+  const [yStr, mStr] = anchorIsoDate.split('-');
+  const year = Number(yStr ?? 2026);
+  const month = Number(mStr ?? 1);
+  const firstOfMonth = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01`;
+  const lastDayNum = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const lastOfMonth = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(lastDayNum).padStart(2, '0')}`;
+
+  const firstDow = getCalendarDayOfWeek(firstOfMonth);
+  const leading = firstDow === 0 ? 6 : firstDow - 1;
+  const gridStart = addCalendarDays(firstOfMonth, -leading);
+
+  const lastDow = getCalendarDayOfWeek(lastOfMonth);
+  const trailing = lastDow === 0 ? 0 : 7 - lastDow;
+  const totalCells = leading + lastDayNum + trailing;
+
+  const dates = Array.from({ length: totalCells }, (_, i) =>
+    addCalendarDays(gridStart, i),
+  );
+
+  return { year, month, dates };
+}
+
+export function shiftMonthIsoDate(anchorIsoDate: string, deltaMonths: number): string {
+  const [yStr, mStr] = anchorIsoDate.split('-');
+  const year = Number(yStr ?? 2026);
+  const month = Number(mStr ?? 1);
+  const shifted = new Date(Date.UTC(year, month - 1 + deltaMonths, 1));
+  return shifted.toISOString().slice(0, 10);
+}
+
+export function formatHospitalMonthYear(
+  isoDate: string,
+  locale: Locale = getCurrentLocale(),
+): string {
+  const d = new Date(`${isoDate.slice(0, 7)}-15T12:00:00Z`);
+  return new Intl.DateTimeFormat(intlLocaleFor(locale), {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: 'long',
+  }).format(d);
+}
+
+export function formatHospitalWeekdayShort(
+  isoDate: string,
+  locale: Locale = getCurrentLocale(),
+): string {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  return new Intl.DateTimeFormat(intlLocaleFor(locale), {
+    timeZone: 'UTC',
+    weekday: 'short',
+  }).format(d);
+}
+
+export function formatDurationCompact(
+  durationMinutes: number,
+  locale: Locale = getCurrentLocale(),
+): string {
+  const mins = Math.max(0, Math.round(durationMinutes));
+  const hours = Math.floor(mins / 60);
+  const rem = mins % 60;
+
+  if (locale === 'ar') {
+    if (hours === 0) return `${rem} د`;
+    if (rem === 0) return `${hours} س`;
+    return `${hours} س ${rem} د`;
+  }
+
+  if (hours === 0) return `${rem}m`;
+  if (rem === 0) return `${hours}h`;
+  return `${hours}h ${rem}m`;
+}
+
+/**
+ * Determine whether a UTC interval `[startsAtIso, endsAtIso)` overlaps a hospital calendar day (`YYYY-MM-DD`).
+ * Uses `Intl.DateTimeFormat` parts in `env.hospitalTimezone` so midnight boundaries respect Cairo DST.
+ */
+export function intervalOverlapsHospitalDay(
+  startsAtIso: string,
+  endsAtIso: string,
+  dayIsoDate: string,
+): boolean {
+  const startMs = Date.parse(startsAtIso);
+  const endMs = Date.parse(endsAtIso);
+  if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) {
+    return false;
+  }
+
+  const startDay = getHospitalDateTimeParts(startsAtIso).date;
+  // Use 1ms before endMs so a shift ending exactly at 00:00 of the next day does not spill into the next day
+  const inclusiveEndDay = getHospitalDateTimeParts(new Date(endMs - 1).toISOString()).date;
+
+  return startDay <= dayIsoDate && inclusiveEndDay >= dayIsoDate;
+}

@@ -32,7 +32,7 @@ class ListAuditLogsRequest extends FormRequest
         return [
             'event' => ['sometimes', 'nullable', 'string', 'max:80'],
             'actor_doctor_id' => ['sometimes', 'nullable', 'string', 'max:' . $doctorIdMaxLength, 'regex:' . $doctorIdPattern],
-            'target_type' => ['sometimes', 'nullable', 'string', Rule::in(['doctor', 'patient', 'clinical_update', 'audit_log'])],
+            'target_type' => ['sometimes', 'nullable', 'string', Rule::in(['doctor', 'patient', 'clinical_update', 'audit_log', 'doctor_shift'])],
             'target_id' => ['sometimes', 'nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9\-_]+$/'],
             'from' => ['sometimes', 'nullable', 'date'],
             'to' => ['sometimes', 'nullable', 'date'],

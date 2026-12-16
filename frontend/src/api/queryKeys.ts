@@ -37,4 +37,9 @@ export const queryKeys = {
     list: (params: Record<string, unknown>) =>
       ['admin', 'audit-logs', 'list', params] as const,
   },
+  adminShifts: {
+    all: ['admin', 'shifts'] as const,
+    list: (params: Record<string, unknown>) =>
+      ['admin', 'shifts', 'list', params] as const,
+  },
 } as const;

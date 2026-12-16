@@ -82,6 +82,9 @@ class Doctor extends Authenticatable
         static::deleted(function (self $doctor): void {
             $doctor->tokens()->delete();
             $doctor->deviceTokens()->delete();
+            $doctor->shifts()
+                ->where('starts_at', '>', now()->utc())
+                ->delete();
         });
     }
 
@@ -99,6 +102,14 @@ class Doctor extends Authenticatable
     public function deviceTokens(): HasMany
     {
         return $this->hasMany(DoctorDeviceToken::class, 'doctor_id', 'doctor_id');
+    }
+
+    /**
+     * @return HasMany<DoctorShift, $this>
+     */
+    public function shifts(): HasMany
+    {
+        return $this->hasMany(DoctorShift::class, 'doctor_id', 'doctor_id');
     }
 
     /**
