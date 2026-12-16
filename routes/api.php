@@ -165,13 +165,26 @@ Route::prefix('v1')->group(function (): void {
                 ->name('api.v1.admin.audit-logs.export');
 
             // Doctor shift calendar (Admin only)
-            Route::get('shifts', [AdminShiftController::class, 'index'])
-                ->middleware('throttle:api-admin-read')
-                ->name('api.v1.admin.shifts.index');
+            Route::middleware('throttle:api-admin-read')->group(function (): void {
+                Route::get('shifts', [AdminShiftController::class, 'index'])
+                    ->name('api.v1.admin.shifts.index');
+                Route::get('shifts/on-now', [AdminShiftController::class, 'onNow'])
+                    ->name('api.v1.admin.shifts.on-now');
+                Route::get('shifts/reports/monthly', [AdminShiftController::class, 'monthlyReport'])
+                    ->name('api.v1.admin.shifts.reports.monthly');
+            });
 
             Route::middleware('throttle:api-admin-write')->group(function () use ($ulidPattern): void {
+                Route::get('shifts/reports/monthly/export', [AdminShiftController::class, 'exportMonthlyReport'])
+                    ->name('api.v1.admin.shifts.reports.monthly.export');
                 Route::post('shifts', [AdminShiftController::class, 'store'])
                     ->name('api.v1.admin.shifts.store');
+                Route::post('shifts/repeat', [AdminShiftController::class, 'repeat'])
+                    ->name('api.v1.admin.shifts.repeat');
+                Route::post('shifts/copy-week', [AdminShiftController::class, 'copyWeek'])
+                    ->name('api.v1.admin.shifts.copy-week');
+                Route::post('shifts/swap', [AdminShiftController::class, 'swap'])
+                    ->name('api.v1.admin.shifts.swap');
                 Route::patch('shifts/{shift_id}', [AdminShiftController::class, 'update'])
                     ->where('shift_id', $ulidPattern)
                     ->name('api.v1.admin.shifts.update');

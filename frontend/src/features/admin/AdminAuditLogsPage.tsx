@@ -48,6 +48,10 @@ const COMMON_EVENTS = [
   'admin.shift.created',
   'admin.shift.updated',
   'admin.shift.deleted',
+  'admin.shift.series_created',
+  'admin.shift.week_copied',
+  'admin.shift.swapped',
+  'admin.shift.monthly_report_exported',
   'admin.audit.exported',
 ] as const;
 

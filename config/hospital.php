@@ -164,4 +164,5 @@ return [
 
     'shift_max_duration_hours' => 24,
     'shift_max_query_days' => 62,
+    'shift_max_repeat_weeks' => 26,
 ];

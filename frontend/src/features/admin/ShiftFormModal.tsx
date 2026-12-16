@@ -161,10 +161,35 @@ export function ShiftFormModal({
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => adminShiftsApi.deleteShift(id),
-    onSuccess: async () => {
+    mutationFn: ({ id, scope }: { id: string; scope: 'single' | 'following' }) =>
+      adminShiftsApi.deleteShift(id, scope),
+    onSuccess: async (res) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.adminShifts.all });
-      showToast(t.admin.shifts.deletedToast, 'success');
+      const kept = res.data?.kept_started_count ?? 0;
+      const deleted = res.data?.deleted_count ?? 1;
+      if (res.data?.scope === 'following' && kept > 0 && deleted === 0) {
+        showToast(
+          formatMessage(t.admin.shifts.seriesKeptAllStartedToast, { kept }),
+          'info',
+        );
+      } else if (res.data?.scope === 'following' && kept > 0) {
+        showToast(
+          formatMessage(t.admin.shifts.seriesDeletedWithKeptToast, {
+            deleted,
+            kept,
+          }),
+          'success',
+        );
+      } else if (res.data?.scope === 'following' && deleted > 1) {
+        showToast(
+          formatMessage(t.admin.shifts.seriesDeletedToast, {
+            count: deleted,
+          }),
+          'success',
+        );
+      } else {
+        showToast(t.admin.shifts.deletedToast, 'success');
+      }
       onClose();
     },
     onError: handleMutationError,
@@ -399,12 +424,35 @@ export function ShiftFormModal({
                     variant="danger"
                     size="sm"
                     disabled={isBusy}
-                    onClick={() => editingShift && deleteMutation.mutate(editingShift.id)}
+                    onClick={() =>
+                      editingShift &&
+                      deleteMutation.mutate({ id: editingShift.id, scope: 'single' })
+                    }
                   >
                     {deleteMutation.isPending
                       ? t.admin.shifts.deleting
-                      : t.admin.shifts.deleteConfirmYes}
+                      : editingShift?.series_id
+                        ? t.admin.shifts.deleteOnlyThis
+                        : t.admin.shifts.deleteConfirmYes}
                   </Button>
+                  {editingShift?.series_id && (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      disabled={isBusy}
+                      onClick={() =>
+                        deleteMutation.mutate({
+                          id: editingShift.id,
+                          scope: 'following',
+                        })
+                      }
+                    >
+                      {deleteMutation.isPending
+                        ? t.admin.shifts.deleting
+                        : t.admin.shifts.deleteThisAndFollowing}
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="secondary"

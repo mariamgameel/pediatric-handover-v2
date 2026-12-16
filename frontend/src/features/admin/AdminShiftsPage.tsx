@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  ArrowLeftRight,
+  BarChart3,
   CalendarDays,
   CheckCircle2,
   ChevronDown,
@@ -9,7 +11,11 @@ import {
   ChevronRight,
   ChevronUp,
   Clock,
+  Copy,
   Plus,
+  Radio,
+  RefreshCw,
+  Repeat,
 } from 'lucide-react';
 import * as adminDoctorsApi from '@/api/adminDoctors';
 import * as adminShiftsApi from '@/api/adminShifts';
@@ -37,7 +43,11 @@ import {
   shiftMonthIsoDate,
 } from '@/lib/datetime';
 import { env } from '@/lib/env';
+import { CopyWeekModal } from './CopyWeekModal';
+import { MonthlyHoursReportPanel } from './MonthlyHoursReportPanel';
+import { RepeatShiftModal } from './RepeatShiftModal';
 import { ShiftFormModal } from './ShiftFormModal';
+import { SwapShiftsModal } from './SwapShiftsModal';
 
 type CalendarViewMode = 'month' | 'week';
 
@@ -93,6 +103,7 @@ export function AdminShiftsPage() {
   const { t, formatMessage, locale } = useI18n();
   const todayIso = getHospitalTodayIsoDate();
 
+  const [activeTab, setActiveTab] = useState<'calendar' | 'report'>('calendar');
   const [viewMode, setViewMode] = useState<CalendarViewMode>('month');
   const [anchorDate, setAnchorDate] = useState<string>(todayIso);
   const [doctorFilter, setDoctorFilter] = useState<string>('');
@@ -101,6 +112,9 @@ export function AdminShiftsPage() {
   const [modalOpen, setModalOpen] = useState<boolean>(false);
   const [editingShift, setEditingShift] = useState<DoctorShift | null>(null);
   const [quickAddDate, setQuickAddDate] = useState<string>(todayIso);
+  const [repeatModalOpen, setRepeatModalOpen] = useState<boolean>(false);
+  const [copyWeekModalOpen, setCopyWeekModalOpen] = useState<boolean>(false);
+  const [swapModalOpen, setSwapModalOpen] = useState<boolean>(false);
 
   const cooldown = useRateLimitCooldown();
 
@@ -162,7 +176,14 @@ export function AdminShiftsPage() {
     staleTime: 60_000,
   });
 
+  const onNowQuery = useQuery({
+    queryKey: queryKeys.adminShifts.onNow(),
+    queryFn: ({ signal }) => adminShiftsApi.getOnNowShifts(signal),
+    refetchInterval: 60_000,
+  });
+
   const activeDoctors = activeDoctorsQuery.data?.data ?? [];
+  const onNowShifts: DoctorShift[] = onNowQuery.data?.data.on_now ?? [];
   const shifts: DoctorShift[] = shiftsQuery.data?.data.shifts ?? [];
   const coverageGaps: ShiftCoverageGap[] =
     shiftsQuery.data?.data.coverage_gaps ?? [];
@@ -261,16 +282,173 @@ export function AdminShiftsPage() {
           </p>
         </div>
 
-        <Button type="button" onClick={() => openCreateModal(todayIso)}>
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>{t.admin.shifts.addShift}</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setRepeatModalOpen(true)}
+          >
+            <Repeat className="h-4 w-4" aria-hidden="true" />
+            <span>{t.admin.shifts.repeatButton}</span>
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setCopyWeekModalOpen(true)}
+          >
+            <Copy className="h-4 w-4" aria-hidden="true" />
+            <span>{t.admin.shifts.copyWeekButton}</span>
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setSwapModalOpen(true)}
+          >
+            <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+            <span>{t.admin.shifts.swapButton}</span>
+          </Button>
+          <Button type="button" onClick={() => openCreateModal(todayIso)}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>{t.admin.shifts.addShift}</span>
+          </Button>
+        </div>
       </div>
+
+      {/* Who is on now panel */}
+      <section
+        data-testid="on-now-panel"
+        aria-label={t.admin.shifts.onNowTitle}
+        className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Radio
+              className={[
+                'h-4 w-4',
+                onNowShifts.length > 0
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-slate-400',
+              ].join(' ')}
+              aria-hidden="true"
+            />
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {t.admin.shifts.onNowTitle}
+            </h2>
+            {onNowQuery.data && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                {formatMessage(t.admin.shifts.onNowCount, {
+                  count: onNowShifts.length,
+                })}
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void onNowQuery.refetch()}
+            disabled={onNowQuery.isFetching}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${onNowQuery.isFetching ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>{t.admin.shifts.onNowRefresh}</span>
+          </button>
+        </div>
+
+        <div className="mt-3">
+          {onNowQuery.isPending ? (
+            <div className="flex gap-2">
+              <Skeleton className="h-9 w-44" />
+              <Skeleton className="h-9 w-44" />
+            </div>
+          ) : onNowShifts.length === 0 ? (
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              {t.admin.shifts.onNowEmpty}
+            </p>
+          ) : (
+            <ul className="flex flex-wrap gap-2">
+              {onNowShifts.map((shift) => {
+                const docName = shift.doctor?.full_name ?? shift.doctor_id;
+                const style = SHIFT_TYPE_STYLES[shift.type];
+                return (
+                  <li key={shift.id}>
+                    <button
+                      type="button"
+                      data-testid={`on-now-shift-${shift.id}`}
+                      onClick={() => openEditModal(shift)}
+                      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${style.pill}`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`h-2 w-2 rounded-full ${style.dot}`}
+                      />
+                      <span className="font-semibold">{docName}</span>
+                      <span className="opacity-80">
+                        · {t.admin.shifts.types[shift.type]} ·{' '}
+                        {formatMessage(t.admin.shifts.onNowUntil, {
+                          time: formatHospitalTime(shift.ends_at, locale),
+                        })}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </section>
 
       {cooldown.isLocked && (
         <RateLimitBanner secondsRemaining={cooldown.secondsRemaining} />
       )}
 
+      {/* Calendar / Scheduled Hours Report tabs */}
+      <div
+        role="tablist"
+        aria-label={t.admin.shifts.title}
+        className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'calendar'}
+          onClick={() => setActiveTab('calendar')}
+          className={[
+            'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors',
+            activeTab === 'calendar'
+              ? 'bg-clinical-100 text-clinical-900 dark:bg-clinical-900/70 dark:text-clinical-100'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100',
+          ].join(' ')}
+        >
+          <CalendarDays className="h-4 w-4" aria-hidden="true" />
+          <span>{t.admin.shifts.calendarTab}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'report'}
+          onClick={() => setActiveTab('report')}
+          className={[
+            'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors',
+            activeTab === 'report'
+              ? 'bg-clinical-100 text-clinical-900 dark:bg-clinical-900/70 dark:text-clinical-100'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100',
+          ].join(' ')}
+        >
+          <BarChart3 className="h-4 w-4" aria-hidden="true" />
+          <span>{t.admin.shifts.reportTab}</span>
+        </button>
+      </div>
+
+      {activeTab === 'report' ? (
+        <MonthlyHoursReportPanel />
+      ) : (
+        <>
       {/* Toolbar */}
       <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -704,6 +882,8 @@ export function AdminShiftsPage() {
           )}
         </>
       )}
+        </>
+      )}
 
       <ShiftFormModal
         open={modalOpen}
@@ -711,6 +891,26 @@ export function AdminShiftsPage() {
         doctors={activeDoctors}
         editingShift={editingShift}
         defaultDate={quickAddDate}
+      />
+
+      <RepeatShiftModal
+        open={repeatModalOpen}
+        onClose={() => setRepeatModalOpen(false)}
+        doctors={activeDoctors}
+        defaultStartDate={anchorDate}
+      />
+
+      <CopyWeekModal
+        open={copyWeekModalOpen}
+        onClose={() => setCopyWeekModalOpen(false)}
+        doctors={activeDoctors}
+        defaultSourceWeekStart={getWeekDates(anchorDate)[0]}
+      />
+
+      <SwapShiftsModal
+        open={swapModalOpen}
+        onClose={() => setSwapModalOpen(false)}
+        shifts={shifts}
       />
     </div>
   );

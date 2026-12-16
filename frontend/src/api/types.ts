@@ -252,6 +252,101 @@ export interface ShiftsListResponseData {
   presets: Record<'morning' | 'evening' | 'night', ShiftPreset>;
 }
 
+export interface OnNowShiftsResponseData {
+  as_of: string;
+  timezone: string;
+  on_now: DoctorShift[];
+  count: number;
+}
+
+export interface ShiftBulkConflict {
+  id: string;
+  doctor_id: string;
+  doctor_name?: string;
+  date?: string;
+  candidate_starts_at?: string;
+  candidate_ends_at?: string;
+  starts_at: string;
+  ends_at: string;
+  type: string;
+}
+
+export interface RepeatShiftCandidate {
+  date: string;
+  starts_at: string;
+  ends_at: string;
+  duration_minutes: number;
+  type: ShiftType;
+  dst_note: string | null;
+}
+
+export interface RepeatShiftResponseData {
+  dry_run: boolean;
+  series_id?: string | null;
+  occurrences_count: number;
+  candidates?: RepeatShiftCandidate[];
+  conflicts?: ShiftBulkConflict[];
+  shifts?: DoctorShift[];
+}
+
+export interface CopyWeekCandidate {
+  source_shift_id: string;
+  doctor_id: string;
+  doctor_name: string;
+  date: string;
+  starts_at: string;
+  ends_at: string;
+  duration_minutes: number;
+  type: ShiftType;
+  dst_note: string | null;
+}
+
+export interface CopyWeekResponseData {
+  dry_run: boolean;
+  source_week_start: string;
+  target_week_start: string;
+  copied_count: number;
+  skipped_inactive_count: number;
+  candidates?: CopyWeekCandidate[];
+  conflicts?: ShiftBulkConflict[];
+  shifts?: DoctorShift[];
+}
+
+export interface MonthlyShiftTypeBreakdown {
+  shifts: number;
+  minutes: number;
+  hours: number;
+}
+
+export interface MonthlyShiftReportDoctorRow {
+  doctor_id: string;
+  full_name: string;
+  is_deactivated: boolean;
+  deleted_at: string | null;
+  shifts_count: number;
+  scheduled_minutes: number;
+  scheduled_hours: number;
+  by_type: Record<ShiftType, MonthlyShiftTypeBreakdown>;
+}
+
+export interface MonthlyShiftReportData {
+  month: string;
+  timezone: string;
+  hours_basis: string;
+  note: string;
+  range: {
+    from: string;
+    to: string;
+  };
+  totals: {
+    doctors_count: number;
+    shifts_count: number;
+    scheduled_minutes: number;
+    scheduled_hours: number;
+  };
+  doctors: MonthlyShiftReportDoctorRow[];
+}
+
 export interface AuditLogEntry {
   audit_id: string;
   event: string;

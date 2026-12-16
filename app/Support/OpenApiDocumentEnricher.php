@@ -605,10 +605,137 @@ class OpenApiDocumentEnricher
             case 'DELETE /admin/shifts/{shift_id}':
                 $operation->tags = ['Admin — Shifts'];
                 $this->replaceResponses($operation, [
-                    $this->successResponse(200, 'Shift deleted successfully.', null),
+                    $this->successResponse(200, 'Shift deleted successfully (`scope=single` default, or `scope=following` to delete unstarted shifts in the series while preserving already-started shifts as history).', $this->objectOf([
+                        'deleted_count' => (new IntegerType())->example(1),
+                        'kept_started_count' => (new IntegerType())->example(0),
+                        'scope' => (new StringType())->enum(['single', 'following'])->example('single'),
+                    ])),
                     $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
                     $this->errorResponse(403, 'Administrator access required (`forbidden`).', $components),
                     $this->errorResponse(404, 'Shift not found (`not_found`).', $components),
+                    $this->errorResponse(422, 'Invalid delete scope (`validation_failed`).', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'GET /admin/shifts/on-now':
+                $operation->tags = ['Admin — Shifts'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(200, 'Doctors currently on shift right now (excludes deactivated doctors even if an in-progress historical shift exists).', $this->objectOf([
+                        'as_of' => (new StringType())->format('date-time'),
+                        'timezone' => (new StringType())->example('Africa/Cairo'),
+                        'on_now' => (new ArrayType())->setItems($this->ref('DoctorShiftResource', $components)),
+                        'count' => (new IntegerType())->example(2),
+                    ])),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Administrator access required (`forbidden`).', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'POST /admin/shifts/repeat':
+                $operation->tags = ['Admin — Shifts'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(200, 'Dry-run preview of repeating weekly shifts (max 26 weeks) and any detected conflicts.', $this->objectOf([
+                        'dry_run' => (new BooleanType())->example(true),
+                        'occurrences_count' => (new IntegerType())->example(4),
+                        'candidates' => (new ArrayType())->setItems(new ObjectType()),
+                        'conflicts' => (new ArrayType())->setItems(new ObjectType()),
+                    ])),
+                    $this->successResponse(201, 'All repeating weekly shifts created atomically under a shared `series_id`.', $this->objectOf([
+                        'dry_run' => (new BooleanType())->example(false),
+                        'series_id' => (new StringType())->example('01JFN5X0Q2M8T7R4V9W1Y3Z5AB'),
+                        'occurrences_count' => (new IntegerType())->example(4),
+                        'shifts' => (new ArrayType())->setItems($this->ref('DoctorShiftResource', $components)),
+                    ])),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Administrator access required (`forbidden`).', $components),
+                    $this->errorResponse(409, 'One or more occurrences overlap existing shifts (`shift_overlap`); nothing saved.', $components),
+                    $this->errorResponse(422, 'Validation failed (`validation_failed`), including >26-week span or ineligible doctor.', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'POST /admin/shifts/copy-week':
+                $operation->tags = ['Admin — Shifts'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(200, 'Dry-run preview of copying a 7-day source week to a target week, with any conflicts.', $this->objectOf([
+                        'dry_run' => (new BooleanType())->example(true),
+                        'source_week_start' => (new StringType())->example('2026-12-14'),
+                        'target_week_start' => (new StringType())->example('2026-12-21'),
+                        'copied_count' => (new IntegerType())->example(7),
+                        'skipped_inactive_count' => (new IntegerType())->example(0),
+                        'candidates' => (new ArrayType())->setItems(new ObjectType()),
+                        'conflicts' => (new ArrayType())->setItems(new ObjectType()),
+                    ])),
+                    $this->successResponse(201, 'Week copied atomically (all-or-nothing).', $this->objectOf([
+                        'dry_run' => (new BooleanType())->example(false),
+                        'source_week_start' => (new StringType())->example('2026-12-14'),
+                        'target_week_start' => (new StringType())->example('2026-12-21'),
+                        'copied_count' => (new IntegerType())->example(7),
+                        'skipped_inactive_count' => (new IntegerType())->example(0),
+                        'shifts' => (new ArrayType())->setItems($this->ref('DoctorShiftResource', $components)),
+                    ])),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Administrator access required (`forbidden`).', $components),
+                    $this->errorResponse(409, 'One or more copied shifts overlap existing shifts (`shift_overlap`); nothing saved.', $components),
+                    $this->errorResponse(422, 'Validation failed (`validation_failed`), including empty source week or same target week.', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'POST /admin/shifts/swap':
+                $operation->tags = ['Admin — Shifts'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(200, 'Doctors of both shifts swapped atomically in one locked transaction.', $this->objectOf([
+                        'shifts' => (new ArrayType())->setItems($this->ref('DoctorShiftResource', $components)),
+                    ])),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Administrator access required (`forbidden`).', $components),
+                    $this->errorResponse(404, 'One or both shifts not found (`not_found`).', $components),
+                    $this->errorResponse(409, 'Swapping would create an overlapping shift (`shift_overlap`).', $components),
+                    $this->errorResponse(422, 'Validation failed (`validation_failed`), including same doctor or ineligible doctor.', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'GET /admin/shifts/reports/monthly':
+                $operation->tags = ['Admin — Shifts'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(200, 'Monthly scheduled hours report per doctor (not attendance). Splits shifts crossing month boundaries in hospital timezone and credits deactivated doctors only up to deactivation time.', $this->objectOf([
+                        'month' => (new StringType())->example('2026-12'),
+                        'timezone' => (new StringType())->example('Africa/Cairo'),
+                        'hours_basis' => (new StringType())->example('scheduled_hours_not_attendance'),
+                        'note' => new StringType(),
+                        'range' => $this->objectOf([
+                            'from' => (new StringType())->format('date-time'),
+                            'to' => (new StringType())->format('date-time'),
+                        ]),
+                        'totals' => $this->objectOf([
+                            'doctors_count' => (new IntegerType())->example(3),
+                            'shifts_count' => (new IntegerType())->example(24),
+                            'scheduled_minutes' => (new IntegerType())->example(11520),
+                            'scheduled_hours' => new StringType(),
+                        ]),
+                        'doctors' => (new ArrayType())->setItems(new ObjectType()),
+                    ])),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Administrator access required (`forbidden`).', $components),
+                    $this->errorResponse(422, 'Invalid month parameter (`validation_failed`).', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'GET /admin/shifts/reports/monthly/export':
+                $operation->tags = ['Admin — Shifts'];
+                $csvResponse = Response::make(200)
+                    ->setDescription('Formula-injection-safe CSV export of monthly scheduled hours per doctor (not attendance). Records an `admin.shift.monthly_report_exported` audit entry.')
+                    ->setContent('text/csv', Schema::fromType(new StringType()));
+                $this->replaceResponses($operation, [
+                    $csvResponse,
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Administrator access required (`forbidden`).', $components),
+                    $this->errorResponse(422, 'Invalid month parameter (`validation_failed`).', $components),
                     $this->rateLimitResponse($components),
                 ]);
                 break;

@@ -41,5 +41,8 @@ export const queryKeys = {
     all: ['admin', 'shifts'] as const,
     list: (params: Record<string, unknown>) =>
       ['admin', 'shifts', 'list', params] as const,
+    onNow: () => ['admin', 'shifts', 'on-now'] as const,
+    monthlyReport: (month: string) =>
+      ['admin', 'shifts', 'monthly-report', month] as const,
   },
 } as const;

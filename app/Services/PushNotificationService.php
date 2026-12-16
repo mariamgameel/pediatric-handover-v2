@@ -9,6 +9,8 @@ use App\Jobs\SendPushNotificationJob;
 use App\Models\ClinicalUpdate;
 use App\Models\Doctor;
 use App\Models\DoctorDeviceToken;
+use App\Support\HospitalShiftTime;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -196,6 +198,153 @@ class PushNotificationService
                 'doctor_id' => (string) $doctor->doctor_id,
             ],
         );
+    }
+
+    /**
+     * Notify an active, approved doctor after DB commit when a single shift is assigned, updated, or removed.
+     *
+     * Skips shifts that have already ended and skips deactivated/pending doctors. Never includes patient data.
+     */
+    public function notifyShiftChanged(
+        string $doctorId,
+        string $action,
+        string $shiftId,
+        Carbon $startsAtUtc,
+        Carbon $endsAtUtc,
+        string $shiftType,
+    ): void {
+        if ($endsAtUtc->copy()->utc()->lessThanOrEqualTo(now()->utc())) {
+            return;
+        }
+
+        $this->dispatchDoctorNotificationAfterCommit(
+            doctorId: $doctorId,
+            title: match ($action) {
+                'assigned' => 'New Shift Assigned',
+                'removed' => 'Shift Removed',
+                default => 'Shift Updated',
+            },
+            body: $this->formatSingleShiftBody($action, $startsAtUtc, $endsAtUtc, $shiftType),
+            data: [
+                'type' => 'shift_' . $action,
+                'shift_id' => $shiftId,
+                'doctor_id' => $doctorId,
+                'starts_at' => $startsAtUtc->copy()->utc()->toIso8601ZuluString(),
+                'ends_at' => $endsAtUtc->copy()->utc()->toIso8601ZuluString(),
+            ],
+        );
+    }
+
+    /**
+     * Send ONE summary push notification per affected doctor after DB commit for a bulk shift action
+     * (repeat weekly, copy week, swap, or delete series). Never includes patient data.
+     */
+    public function notifyBulkShiftSummary(
+        string $doctorId,
+        string $action,
+        int $affectedCount,
+        ?string $contextRange = null,
+        ?string $seriesId = null,
+    ): void {
+        if ($affectedCount <= 0) {
+            return;
+        }
+
+        $plural = $affectedCount === 1 ? 'shift' : 'shifts';
+        $rangeSuffix = ($contextRange !== null && $contextRange !== '') ? " ({$contextRange})" : '';
+
+        [$title, $body] = match ($action) {
+            'assigned' => [
+                'Shifts Scheduled',
+                "{$affectedCount} upcoming {$plural} have been added to your schedule{$rangeSuffix}.",
+            ],
+            'removed' => [
+                'Shifts Removed',
+                "{$affectedCount} upcoming {$plural} have been removed from your schedule{$rangeSuffix}.",
+            ],
+            'swapped' => [
+                'Shift Swapped',
+                "Your schedule has been updated following an administrator shift swap{$rangeSuffix}.",
+            ],
+            default => [
+                'Schedule Updated',
+                "{$affectedCount} upcoming {$plural} on your schedule have been updated{$rangeSuffix}.",
+            ],
+        };
+
+        $data = [
+            'type' => 'shift_bulk_' . $action,
+            'doctor_id' => $doctorId,
+            'count' => (string) $affectedCount,
+        ];
+        if ($seriesId !== null) {
+            $data['series_id'] = $seriesId;
+        }
+
+        $this->dispatchDoctorNotificationAfterCommit(
+            doctorId: $doctorId,
+            title: $title,
+            body: $body,
+            data: $data,
+        );
+    }
+
+    /**
+     * Helper that defers token lookup and FCM dispatch until the active DB transaction commits.
+     *
+     * @param  array<string, string>  $data
+     */
+    private function dispatchDoctorNotificationAfterCommit(
+        string $doctorId,
+        string $title,
+        string $body,
+        array $data,
+    ): void {
+        DB::afterCommit(function () use ($doctorId, $title, $body, $data): void {
+            if (! $this->sender->isConfigured()) {
+                return;
+            }
+
+            /** @var list<int> $tokenIds */
+            $tokenIds = DoctorDeviceToken::query()
+                ->where('doctor_id', $doctorId)
+                ->whereHas('doctor', function ($query): void {
+                    $query->whereNull('deleted_at')
+                        ->whereNotNull('approved_at');
+                })
+                ->pluck('id')
+                ->map(static fn (mixed $id): int => (int) $id)
+                ->all();
+
+            if ($tokenIds === []) {
+                return;
+            }
+
+            SendPushNotificationJob::dispatchAfterResponse(
+                deviceTokenIds: $tokenIds,
+                title: $title,
+                body: $body,
+                data: $data,
+            );
+        });
+    }
+
+    private function formatSingleShiftBody(
+        string $action,
+        Carbon $startsAtUtc,
+        Carbon $endsAtUtc,
+        string $shiftType,
+    ): string {
+        $tz = HospitalShiftTime::timezone();
+        $localStart = $startsAtUtc->copy()->utc()->setTimezone($tz);
+        $localEnd = $endsAtUtc->copy()->utc()->setTimezone($tz);
+        $window = $localStart->format('Y-m-d H:i') . '–' . $localEnd->format('H:i') . ' ' . $tz->getName();
+
+        return match ($action) {
+            'assigned' => "You have been assigned a {$shiftType} shift ({$window}).",
+            'removed' => "Your {$shiftType} shift ({$window}) has been removed from the schedule.",
+            default => "Your {$shiftType} shift has been updated ({$window}).",
+        };
     }
 
     /**
