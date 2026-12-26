@@ -271,6 +271,19 @@ class OpenApiDocumentEnricher
                 ]);
                 break;
 
+            case 'POST /patients':
+                $operation->tags = ['Patients'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(201, 'Patient record created by an active approved doctor or administrator.', $this->objectOf([
+                        'patient' => $this->ref('PatientResource', $components),
+                    ])),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Pending approval (`account_pending_approval`) or unauthorized (`forbidden`).', $components),
+                    $this->errorResponse(422, 'Validation failed (`validation_failed`), including duplicate `patient_id`.', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
             case 'GET /patients/{patient_id}':
                 $operation->tags = ['Patients'];
                 $this->replaceResponses($operation, [

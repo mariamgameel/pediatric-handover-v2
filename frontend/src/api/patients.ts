@@ -22,6 +22,17 @@ export interface PatientDetailResponseData {
   patient: Patient;
 }
 
+export interface CreatePatientPayload {
+  patient_id: string;
+  full_name: string;
+  date_of_birth: string;
+  gender: Gender;
+  status?: PatientAdmissionStatus;
+  admitted_at?: string | null;
+  transfer_destination?: string | null;
+  status_note?: string | null;
+}
+
 export interface ChangePatientStatusPayload {
   status: PatientAdmissionStatus;
   effective_at?: string | null;
@@ -49,6 +60,26 @@ export function listPatients(
       page: params.page,
     },
     signal,
+  });
+}
+
+export function createPatient(
+  payload: CreatePatientPayload,
+): Promise<ApiResponseResult<PatientDetailResponseData>> {
+  return apiRequest<PatientDetailResponseData>('/patients', {
+    method: 'POST',
+    body: {
+      patient_id: payload.patient_id,
+      full_name: payload.full_name,
+      date_of_birth: payload.date_of_birth,
+      gender: payload.gender,
+      ...(payload.status ? { status: payload.status } : {}),
+      ...(payload.admitted_at ? { admitted_at: payload.admitted_at } : {}),
+      ...(payload.transfer_destination
+        ? { transfer_destination: payload.transfer_destination }
+        : {}),
+      ...(payload.status_note ? { status_note: payload.status_note } : {}),
+    },
   });
 }
 

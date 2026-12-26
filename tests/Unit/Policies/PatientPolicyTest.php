@@ -19,7 +19,7 @@ class PatientPolicyTest extends TestCase
         $this->policy = new PatientPolicy();
     }
 
-    public function test_non_admin_doctor_has_read_only_access_to_patients(): void
+    public function test_non_admin_doctor_can_view_and_create_but_not_update_or_delete_patients(): void
     {
         $doctor = new Doctor();
         $doctor->is_admin = false;
@@ -27,7 +27,7 @@ class PatientPolicyTest extends TestCase
 
         $this->assertTrue($this->policy->viewAny($doctor));
         $this->assertTrue($this->policy->view($doctor, $patient));
-        $this->assertFalse($this->policy->create($doctor));
+        $this->assertTrue($this->policy->create($doctor));
         $this->assertFalse($this->policy->update($doctor, $patient));
         $this->assertFalse($this->policy->delete($doctor, $patient));
     }

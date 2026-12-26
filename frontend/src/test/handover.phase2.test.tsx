@@ -716,4 +716,95 @@ describe('Phase 2 — Patients, Clinical Timeline, Idempotent Submit & Correctio
       ).toBe(true);
     });
   });
+
+  it('allows a regular doctor to add a patient from /patients via POST /api/v1/patients', async () => {
+    setupAuthenticatedDoctor(regularDoctor);
+
+    let patientsList: Patient[] = [samplePatient];
+    let createdPayload: Record<string, unknown> | null = null;
+
+    server.use(
+      http.get('/api/v1/patients', () =>
+        HttpResponse.json({
+          success: true,
+          message: null,
+          data: patientsList,
+          meta: {
+            current_page: 1,
+            per_page: 20,
+            total: patientsList.length,
+            last_page: 1,
+          },
+        }),
+      ),
+      http.post('/api/v1/patients', async ({ request }) => {
+        createdPayload = (await request.json()) as Record<string, unknown>;
+        const created: Patient = {
+          patient_id: String(createdPayload.patient_id),
+          full_name: String(createdPayload.full_name),
+          date_of_birth: String(createdPayload.date_of_birth),
+          gender: createdPayload.gender as 'male' | 'female',
+          status: 'admitted',
+          admitted_at: '2026-12-16T10:00:00Z',
+          status_changed_at: null,
+          transfer_destination: null,
+          status_note: null,
+          created_at: '2026-12-16T10:00:00Z',
+          updated_at: '2026-12-16T10:00:00Z',
+        };
+        patientsList = [...patientsList, created];
+        return HttpResponse.json(
+          {
+            success: true,
+            message: 'Patient created successfully.',
+            data: { patient: created },
+          },
+          { status: 201 },
+        );
+      }),
+    );
+
+    const user = userEvent.setup();
+    renderApp(undefined, { initialEntries: ['/patients'] });
+
+    expect(await screen.findByText('Youssef Tarek')).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: en.admin.patients.createButton }),
+    );
+    const dialog = await screen.findByRole('dialog');
+
+    await user.type(
+      within(dialog).getByLabelText(new RegExp(en.admin.patients.patientIdLabel)),
+      'PAT-DOC-2026',
+    );
+    await user.type(
+      within(dialog).getByLabelText(new RegExp(en.admin.patients.fullNameLabel)),
+      'Salma Nour',
+    );
+    await user.type(
+      within(dialog).getByLabelText(new RegExp(en.admin.patients.dobLabel)),
+      '2024-06-15',
+    );
+    await user.selectOptions(
+      within(dialog).getByLabelText(new RegExp(en.admin.patients.genderLabel)),
+      'female',
+    );
+
+    await user.click(
+      within(dialog).getByRole('button', { name: en.admin.patients.createSubmit }),
+    );
+
+    await waitFor(() => {
+      expect(createdPayload).toMatchObject({
+        patient_id: 'PAT-DOC-2026',
+        full_name: 'Salma Nour',
+        date_of_birth: '2024-06-15',
+        gender: 'female',
+      });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    expect(await screen.findByText('Salma Nour')).toBeInTheDocument();
+  });
 });

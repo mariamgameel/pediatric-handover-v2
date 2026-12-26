@@ -27,10 +27,11 @@ class PatientPolicy
 
     /**
      * Determine whether the doctor can create patients.
+     * Any active authenticated doctor (including admins) may register patients.
      */
     public function create(Doctor $user): bool
     {
-        return $user->isAdmin();
+        return true;
     }
 
     /**

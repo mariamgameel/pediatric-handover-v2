@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Patients\ChangePatientStatusRequest;
 use App\Http\Requests\Api\Patients\ListPatientsRequest;
+use App\Http\Requests\Api\Patients\StorePatientRequest;
 use App\Http\Resources\PatientResource;
 use App\Http\Resources\PatientStatusEventResource;
 use App\Models\Doctor;
@@ -14,10 +15,13 @@ use App\Models\Patient;
 use App\Services\AuditService;
 use App\Services\PatientService;
 use App\Support\ApiResponse;
+use App\Support\DatabaseErrors;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class PatientController extends Controller
 {
@@ -86,6 +90,41 @@ class PatientController extends Controller
         ];
 
         return ApiResponse::success($items, null, 200, $meta);
+    }
+
+    /**
+     * Create a new patient record (any active approved doctor or admin).
+     */
+    public function store(StorePatientRequest $request): JsonResponse
+    {
+        Gate::authorize('create', Patient::class);
+
+        try {
+            $patient = $this->patientService->create($request->validated());
+        } catch (QueryException $e) {
+            if (DatabaseErrors::isUniqueConstraintViolation($e)) {
+                throw ValidationException::withMessages([
+                    'patient_id' => ['The patient id has already been taken.'],
+                ]);
+            }
+
+            throw $e;
+        }
+
+        $this->auditService->record(
+            event: 'patient.created',
+            actorDoctorId: $request->user()?->doctor_id,
+            targetType: 'patient',
+            targetId: $patient->patient_id,
+            metadata: [
+                'initial_status' => $patient->status,
+            ],
+            ipAddress: $request->ip(),
+        );
+
+        return ApiResponse::success([
+            'patient' => new PatientResource($patient),
+        ], 'Patient created successfully.', 201);
     }
 
     /**

@@ -66,6 +66,7 @@ export interface PatientFormModalProps {
   editingPatient: Patient | null;
   onClose: () => void;
   onSaved: (patient: Patient, mode: 'create' | 'edit') => void;
+  createPatientFn?: typeof adminPatientsApi.createPatient;
 }
 
 export function PatientFormModal({
@@ -73,6 +74,7 @@ export function PatientFormModal({
   editingPatient,
   onClose,
   onSaved,
+  createPatientFn = adminPatientsApi.createPatient,
 }: PatientFormModalProps) {
   const { t } = useI18n();
   const isEdit = Boolean(editingPatient);
@@ -142,7 +144,7 @@ export function PatientFormModal({
           ? localDateTimeInputToIso(values.admitted_at.trim())
           : null;
         const statusValue = (values.status ?? 'admitted') as PatientAdmissionStatus;
-        const response = await adminPatientsApi.createPatient({
+        const response = await createPatientFn({
           patient_id: values.patient_id.trim(),
           full_name: values.full_name.trim(),
           date_of_birth: values.date_of_birth,

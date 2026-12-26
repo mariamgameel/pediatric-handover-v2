@@ -88,6 +88,11 @@ Route::prefix('v1')->group(function (): void {
                 ->name('api.v1.patients.status-history');
         });
 
+        // Patient creation (any active approved doctor or admin)
+        Route::post('patients', [PatientController::class, 'store'])
+            ->middleware('throttle:api-updates-create')
+            ->name('api.v1.patients.store');
+
         // Patient admission status transitions (any active doctor or admin)
         Route::post('patients/{patient_id}/status', [PatientController::class, 'changeStatus'])
             ->where('patient_id', $patientIdPattern)

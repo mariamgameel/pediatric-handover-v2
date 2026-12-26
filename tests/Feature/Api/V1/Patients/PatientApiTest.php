@@ -768,4 +768,81 @@ class PatientApiTest extends TestCase
             ],
         ]);
     }
+
+    public function test_approved_doctor_can_create_patients_via_doctor_endpoint_with_audit_log_and_validation(): void
+    {
+        // Unauthenticated -> 401
+        $this->postJson('/api/v1/patients', [
+            'patient_id' => 'PAT-DOC-UNAUTH',
+            'full_name' => 'Blocked Child',
+            'date_of_birth' => '2024-02-01',
+            'gender' => 'male',
+        ])->assertStatus(401);
+
+        // Pending doctor -> 403 account_pending_approval
+        $pendingDoctor = Doctor::factory()->pending()->create(['doctor_id' => 'DOC-PAT-PEND']);
+        $pendingToken = $pendingDoctor->createToken('pending-device', ['doctor'])->plainTextToken;
+        $this->withHeader('Authorization', 'Bearer ' . $pendingToken)
+            ->postJson('/api/v1/patients', [
+                'patient_id' => 'PAT-DOC-PEND',
+                'full_name' => 'Pending Blocked Child',
+                'date_of_birth' => '2024-02-01',
+                'gender' => 'female',
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('error.code', 'account_pending_approval');
+
+        auth()->forgetGuards();
+
+        // Active approved non-admin doctor -> 201 Created
+        $res = $this->withHeader('Authorization', 'Bearer ' . $this->doctorToken)
+            ->postJson('/api/v1/patients', [
+                'patient_id' => 'PAT-DOC-01',
+                'full_name' => 'Baby Salma Nour',
+                'date_of_birth' => '2024-06-15',
+                'gender' => 'female',
+            ]);
+
+        $res->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.patient.patient_id', 'PAT-DOC-01')
+            ->assertJsonPath('data.patient.full_name', 'Baby Salma Nour')
+            ->assertJsonPath('data.patient.status', 'admitted');
+
+        $this->assertDatabaseHas('patients', [
+            'patient_id' => 'PAT-DOC-01',
+            'full_name' => 'Baby Salma Nour',
+        ]);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'event' => 'patient.created',
+            'actor_doctor_id' => $this->doctor->doctor_id,
+            'target_type' => 'patient',
+            'target_id' => 'PAT-DOC-01',
+        ]);
+
+        // Duplicate patient_id -> 422
+        $this->withHeader('Authorization', 'Bearer ' . $this->doctorToken)
+            ->postJson('/api/v1/patients', [
+                'patient_id' => 'PAT-DOC-01',
+                'full_name' => 'Duplicate Child',
+                'date_of_birth' => '2024-06-15',
+                'gender' => 'female',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['patient_id']);
+
+        // Regular doctor still cannot edit or delete via admin endpoints -> 403
+        $this->withHeader('Authorization', 'Bearer ' . $this->doctorToken)
+            ->putJson('/api/v1/admin/patients/PAT-DOC-01', [
+                'full_name' => 'Unauthorized Edit',
+                'date_of_birth' => '2024-06-15',
+                'gender' => 'female',
+            ])
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->doctorToken)
+            ->deleteJson('/api/v1/admin/patients/PAT-DOC-01')
+            ->assertStatus(403);
+    }
 }

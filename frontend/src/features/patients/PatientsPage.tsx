@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDownAZ,
   ArrowUpZA,
   ChevronLeft,
   ChevronRight,
+  Plus,
   Search,
   Users,
   X,
@@ -17,6 +18,8 @@ import type { Gender, Patient, PatientAdmissionStatus } from '@/api/types';
 import { Button } from '@/components/Button';
 import { RateLimitBanner } from '@/components/RateLimitBanner';
 import { EmptyState, ErrorState, Skeleton } from '@/components/StateViews';
+import { useToast } from '@/components/ToastProvider';
+import { PatientFormModal } from '@/features/admin/PatientFormModal';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
 import { formatMessage } from '@/i18n/en';
@@ -110,11 +113,14 @@ function PatientRow({ patient }: { patient: Patient }) {
 
 export function PatientsPage() {
   const { t } = useI18n();
+  const { showToast } = useToast();
+  const queryClient = useQueryClient();
   const [searchInput, setSearchInput] = useState('');
   const [gender, setGender] = useState<Gender | ''>('');
   const [status, setStatus] = useState<PatientAdmissionStatus | ''>('');
   const [direction, setDirection] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const debouncedSearch = useDebounce(searchInput, 300);
   const cooldown = useRateLimitCooldown();
@@ -163,15 +169,33 @@ export function PatientsPage() {
     setDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
   };
 
+  const handleCreated = (patient: Patient) => {
+    setCreateOpen(false);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.patients.all });
+    showToast(
+      formatMessage(t.admin.patients.createdToast, { name: patient.full_name }),
+      'success',
+    );
+  };
+
   return (
     <div className="space-y-5">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-          {t.patients.title}
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {t.patients.subtitle}
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+            {t.patients.title}
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {t.patients.subtitle}
+          </p>
+        </div>
+
+        <Button
+          onClick={() => setCreateOpen(true)}
+          leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+        >
+          {t.admin.patients.createButton}
+        </Button>
       </div>
 
       {/* Filters toolbar */}
@@ -293,7 +317,14 @@ export function PatientsPage() {
               <Button variant="secondary" onClick={clearFilters}>
                 {t.patients.clearFilters}
               </Button>
-            ) : undefined
+            ) : (
+              <Button
+                onClick={() => setCreateOpen(true)}
+                leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+              >
+                {t.admin.patients.createButton}
+              </Button>
+            )
           }
         />
       ) : (
@@ -363,6 +394,14 @@ export function PatientsPage() {
           )}
         </div>
       )}
+
+      <PatientFormModal
+        open={createOpen}
+        editingPatient={null}
+        onClose={() => setCreateOpen(false)}
+        onSaved={handleCreated}
+        createPatientFn={patientsApi.createPatient}
+      />
     </div>
   );
 }
