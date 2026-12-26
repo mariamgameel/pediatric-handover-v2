@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Patients\StorePatientRequest;
 use App\Http\Requests\Api\Patients\UpdatePatientRequest;
 use App\Http\Resources\PatientResource;
+use App\Models\Doctor;
 use App\Models\Patient;
 use App\Services\AuditService;
 use App\Services\PatientService;
@@ -69,10 +70,20 @@ class PatientController extends Controller
     {
         Gate::authorize('create', Patient::class);
 
+        /** @var Doctor $actor */
+        $actor = $request->user();
+
         try {
-            $patient = $this->patientService->create($request->validated());
+            $patient = $this->patientService->create($request->validated(), $actor);
         } catch (QueryException $e) {
             if (DatabaseErrors::isUniqueConstraintViolation($e)) {
+                $driverMessage = strtolower((string) ($e->errorInfo[2] ?? ''));
+                if (str_contains($driverMessage, 'file_number')) {
+                    throw ValidationException::withMessages([
+                        'file_number' => ['The file number has already been taken.'],
+                    ]);
+                }
+
                 throw ValidationException::withMessages([
                     'patient_id' => ['The patient id has already been taken.'],
                 ]);
@@ -81,14 +92,20 @@ class PatientController extends Controller
             throw $e;
         }
 
+        $auditMeta = [
+            'initial_status' => $patient->status,
+        ];
+        if ($patient->initialClinicalProfileEvent !== null) {
+            $auditMeta['event_id'] = $patient->initialClinicalProfileEvent->event_id;
+            $auditMeta['changed_fields'] = $patient->initialClinicalProfileEvent->changed_fields;
+        }
+
         $this->auditService->record(
             event: 'admin.patient.created',
-            actorDoctorId: $request->user()?->doctor_id,
+            actorDoctorId: $actor->doctor_id,
             targetType: 'patient',
             targetId: $patient->patient_id,
-            metadata: [
-                'initial_status' => $patient->status,
-            ],
+            metadata: $auditMeta,
             ipAddress: $request->ip(),
         );
 

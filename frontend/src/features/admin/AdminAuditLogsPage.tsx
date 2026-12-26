@@ -45,6 +45,7 @@ const COMMON_EVENTS = [
   'admin.patient.deleted',
   'patient.created',
   'patient.status.changed',
+  'patient.clinical_profile.updated',
   'clinical_update.flagged_urgent',
   'admin.shift.created',
   'admin.shift.updated',

@@ -140,6 +140,10 @@ class ApiDocumentationTest extends TestCase
             'AdminDoctorResource',
             'DoctorDirectoryResource',
             'PatientResource',
+            'PatientResponsibleDoctor',
+            'PatientLatestWeight',
+            'PatientClinicalProfileEventResource',
+            'PatientClinicalProfileHistoryMeta',
             'PatientStatusEventResource',
             'PatientStatusHistoryMeta',
             'ClinicalObservationResource',
@@ -169,8 +173,38 @@ class ApiDocumentationTest extends TestCase
         // New endpoints documented
         $this->assertArrayHasKey('/patients/{patient_id}/status', $data['paths']);
         $this->assertArrayHasKey('/patients/{patient_id}/status-history', $data['paths']);
+        $this->assertArrayHasKey('/patients/{patient_id}/clinical-profile', $data['paths']);
+        $this->assertArrayHasKey('/patients/{patient_id}/clinical-profile-history', $data['paths']);
         $this->assertArrayHasKey('/admin/audit-logs', $data['paths']);
         $this->assertArrayHasKey('/admin/audit-logs/export', $data['paths']);
+
+        // Clinical profile PATCH documents 200, 409 conflict, and 422 validation
+        $clinicalProfilePatch = $data['paths']['/patients/{patient_id}/clinical-profile']['patch'] ?? [];
+        $this->assertArrayHasKey('200', $clinicalProfilePatch['responses'] ?? []);
+        $this->assertArrayHasKey('409', $clinicalProfilePatch['responses'] ?? []);
+        $this->assertArrayHasKey('422', $clinicalProfilePatch['responses'] ?? []);
+
+        // PatientResponsibleDoctor exposes strictly doctor_id, full_name, is_active (no email or phone)
+        $respDocProps = array_keys($schemas['PatientResponsibleDoctor']['properties'] ?? []);
+        sort($respDocProps);
+        $this->assertSame(['doctor_id', 'full_name', 'is_active'], $respDocProps);
+
+        // PatientResource includes additive clinical profile fields and derived latest_weight
+        $patientProps = $schemas['PatientResource']['properties'] ?? [];
+        foreach ([
+            'file_number',
+            'bed_number',
+            'main_diagnosis',
+            'associated_diagnoses',
+            'allergy_status',
+            'allergies',
+            'responsible_doctor_id',
+            'responsible_doctor',
+            'latest_weight',
+            'clinical_profile_last_event_id',
+        ] as $prop) {
+            $this->assertArrayHasKey($prop, $patientProps, "Missing PatientResource property: {$prop}");
+        }
 
         // DoctorResource exposes has_password
         $this->assertArrayHasKey('has_password', $schemas['DoctorResource']['properties']);

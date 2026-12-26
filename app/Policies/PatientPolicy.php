@@ -58,4 +58,14 @@ class PatientPolicy
     {
         return true;
     }
+
+    /**
+     * Determine whether the doctor can update a patient's clinical profile fields.
+     * Any active authenticated doctor (including admins) may update clinical profile fields;
+     * demographic fields remain restricted to administrators via update().
+     */
+    public function updateClinicalProfile(Doctor $user, ?Patient $patient = null): bool
+    {
+        return true;
+    }
 }

@@ -86,12 +86,21 @@ Route::prefix('v1')->group(function (): void {
             Route::get('patients/{patient_id}/status-history', [PatientController::class, 'statusHistory'])
                 ->where('patient_id', $patientIdPattern)
                 ->name('api.v1.patients.status-history');
+            Route::get('patients/{patient_id}/clinical-profile-history', [PatientController::class, 'clinicalProfileHistory'])
+                ->where('patient_id', $patientIdPattern)
+                ->name('api.v1.patients.clinical-profile-history');
         });
 
         // Patient creation (any active approved doctor or admin)
         Route::post('patients', [PatientController::class, 'store'])
             ->middleware('throttle:api-updates-create')
             ->name('api.v1.patients.store');
+
+        // Patient clinical profile edits (any active approved doctor or admin; demographics remain admin-only)
+        Route::patch('patients/{patient_id}/clinical-profile', [PatientController::class, 'updateClinicalProfile'])
+            ->where('patient_id', $patientIdPattern)
+            ->middleware('throttle:api-updates-create')
+            ->name('api.v1.patients.clinical-profile.update');
 
         // Patient admission status transitions (any active doctor or admin)
         Route::post('patients/{patient_id}/status', [PatientController::class, 'changeStatus'])

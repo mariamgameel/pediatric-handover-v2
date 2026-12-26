@@ -49,6 +49,8 @@ class ClinicalUpdateService
                 ? array_values($data['observations'])
                 : [];
 
+            $originalWeightObservedAt = $this->resolveOriginalWeightObservedAt($correctsUpdateId);
+
             if ($idempotencyKey !== null) {
                 $existing = ClinicalUpdate::with(['doctor' => fn ($q) => $q->withTrashed(), 'observations'])
                     ->where('doctor_id', $author->doctor_id)
@@ -56,7 +58,16 @@ class ClinicalUpdateService
                     ->first();
 
                 if ($existing !== null) {
-                    if ($this->payloadMatchesExisting($existing, $patient->patient_id, $content, $correctsUpdateId, $isUrgent, $urgencyReason, $incomingObservations)) {
+                    if ($this->payloadMatchesExisting(
+                        $existing,
+                        $patient->patient_id,
+                        $content,
+                        $correctsUpdateId,
+                        $isUrgent,
+                        $urgencyReason,
+                        $incomingObservations,
+                        $originalWeightObservedAt,
+                    )) {
                         return ['update' => $existing, 'replayed' => true];
                     }
 
@@ -104,15 +115,20 @@ class ClinicalUpdateService
                 $update->save();
 
                 foreach ($incomingObservations as $obs) {
-                    $observedAt = ! empty($obs['observed_at'])
-                        ? IsoTimestamp::parseToUtcSecond((string) $obs['observed_at'])
-                        : $now;
+                    $obsType = strtolower(trim((string) $obs['type']));
+                    if (! empty($obs['observed_at'])) {
+                        $observedAt = IsoTimestamp::parseToUtcSecond((string) $obs['observed_at']);
+                    } elseif ($correctsUpdateId !== null && $obsType === 'weight' && $originalWeightObservedAt !== null) {
+                        $observedAt = $originalWeightObservedAt->copy();
+                    } else {
+                        $observedAt = $now;
+                    }
 
                     ClinicalObservation::create([
                         'update_id' => $update->update_id,
                         'patient_id' => $patient->patient_id,
                         'doctor_id' => $author->doctor_id,
-                        'type' => strtolower(trim((string) $obs['type'])),
+                        'type' => $obsType,
                         'value' => DecimalValue::formatTwoDecimals($obs['value']),
                         'unit' => trim((string) $obs['unit']),
                         'observed_at' => $observedAt,
@@ -134,7 +150,16 @@ class ClinicalUpdateService
                         ->first();
 
                     if ($existing !== null) {
-                        if ($this->payloadMatchesExisting($existing, $patient->patient_id, $content, $correctsUpdateId, $isUrgent, $urgencyReason, $incomingObservations)) {
+                        if ($this->payloadMatchesExisting(
+                            $existing,
+                            $patient->patient_id,
+                            $content,
+                            $correctsUpdateId,
+                            $isUrgent,
+                            $urgencyReason,
+                            $incomingObservations,
+                            $originalWeightObservedAt,
+                        )) {
                             return ['update' => $existing, 'replayed' => true];
                         }
 
@@ -237,6 +262,30 @@ class ClinicalUpdateService
     }
 
     /**
+     * Resolve the original update's weight observed_at timestamp (if any) so weight corrections
+     * without an explicit observed_at inherit the original weight observation time.
+     */
+    private function resolveOriginalWeightObservedAt(?string $correctsUpdateId): ?Carbon
+    {
+        if ($correctsUpdateId === null) {
+            return null;
+        }
+
+        $raw = ClinicalObservation::query()
+            ->where('update_id', $correctsUpdateId)
+            ->where('type', 'weight')
+            ->orderBy('observed_at', 'desc')
+            ->orderBy('observation_id', 'desc')
+            ->value('observed_at');
+
+        if ($raw === null) {
+            return null;
+        }
+
+        return Carbon::parse((string) $raw)->utc()->startOfSecond();
+    }
+
+    /**
      * Verify whether an incoming create payload matches an existing idempotent clinical update,
      * including urgency markers and structured observations.
      *
@@ -250,6 +299,7 @@ class ClinicalUpdateService
         bool $isUrgent,
         ?string $urgencyReason,
         array $incomingObservations,
+        ?Carbon $originalWeightObservedAt = null,
     ): bool {
         if (
             $existing->patient_id !== $patientId
@@ -290,12 +340,18 @@ class ClinicalUpdateService
                 ) {
                     return false;
                 }
-            } elseif (
-                $saved->observed_at !== null
-                && $existing->created_at !== null
-                && ! $saved->observed_at->copy()->utc()->startOfSecond()->equalTo($existing->created_at->copy()->utc()->startOfSecond())
-            ) {
-                return false;
+            } else {
+                $expectedDefaultObservedAt = ($correctsUpdateId !== null && $incomingType === 'weight' && $originalWeightObservedAt !== null)
+                    ? $originalWeightObservedAt->copy()->utc()->startOfSecond()
+                    : $existing->created_at?->copy()->utc()->startOfSecond();
+
+                if (
+                    $saved->observed_at !== null
+                    && $expectedDefaultObservedAt !== null
+                    && ! $saved->observed_at->copy()->utc()->startOfSecond()->equalTo($expectedDefaultObservedAt)
+                ) {
+                    return false;
+                }
             }
         }
 

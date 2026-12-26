@@ -23,6 +23,10 @@ class DoctorDirectoryService
             ->select(['doctor_id', 'full_name', 'deleted_at'])
             ->whereNotNull('approved_at');
 
+        if (! empty($filters['active_only'])) {
+            $query->whereNull('deleted_at');
+        }
+
         if (! empty($filters['search'])) {
             $term = trim((string) $filters['search']);
             $escapedTerm = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term);

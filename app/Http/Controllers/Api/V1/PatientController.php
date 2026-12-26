@@ -8,6 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Patients\ChangePatientStatusRequest;
 use App\Http\Requests\Api\Patients\ListPatientsRequest;
 use App\Http\Requests\Api\Patients\StorePatientRequest;
+use App\Http\Requests\Api\Patients\UpdatePatientClinicalProfileRequest;
+use App\Http\Resources\PatientClinicalProfileEventResource;
 use App\Http\Resources\PatientResource;
 use App\Http\Resources\PatientStatusEventResource;
 use App\Models\Doctor;
@@ -99,10 +101,20 @@ class PatientController extends Controller
     {
         Gate::authorize('create', Patient::class);
 
+        /** @var Doctor $actor */
+        $actor = $request->user();
+
         try {
-            $patient = $this->patientService->create($request->validated());
+            $patient = $this->patientService->create($request->validated(), $actor);
         } catch (QueryException $e) {
             if (DatabaseErrors::isUniqueConstraintViolation($e)) {
+                $driverMessage = strtolower((string) ($e->errorInfo[2] ?? ''));
+                if (str_contains($driverMessage, 'file_number')) {
+                    throw ValidationException::withMessages([
+                        'file_number' => ['The file number has already been taken.'],
+                    ]);
+                }
+
                 throw ValidationException::withMessages([
                     'patient_id' => ['The patient id has already been taken.'],
                 ]);
@@ -111,14 +123,20 @@ class PatientController extends Controller
             throw $e;
         }
 
+        $auditMeta = [
+            'initial_status' => $patient->status,
+        ];
+        if ($patient->initialClinicalProfileEvent !== null) {
+            $auditMeta['event_id'] = $patient->initialClinicalProfileEvent->event_id;
+            $auditMeta['changed_fields'] = $patient->initialClinicalProfileEvent->changed_fields;
+        }
+
         $this->auditService->record(
             event: 'patient.created',
-            actorDoctorId: $request->user()?->doctor_id,
+            actorDoctorId: $actor->doctor_id,
             targetType: 'patient',
             targetId: $patient->patient_id,
-            metadata: [
-                'initial_status' => $patient->status,
-            ],
+            metadata: $auditMeta,
             ipAddress: $request->ip(),
         );
 
@@ -162,7 +180,7 @@ class PatientController extends Controller
      */
     public function show(Request $request, string $patient_id): JsonResponse
     {
-        $patient = Patient::findOrFail($patient_id);
+        $patient = $this->patientService->findOrFail($patient_id);
 
         Gate::authorize('view', $patient);
 
@@ -175,6 +193,69 @@ class PatientController extends Controller
         return ApiResponse::success([
             'patient' => new PatientResource($patient),
         ]);
+    }
+
+    /**
+     * Update a patient's clinical profile fields (any active approved doctor or admin).
+     */
+    public function updateClinicalProfile(UpdatePatientClinicalProfileRequest $request, string $patient_id): JsonResponse
+    {
+        /** @var Doctor $actor */
+        $actor = $request->user();
+
+        try {
+            $result = $this->patientService->updateClinicalProfile($patient_id, $actor, $request->validated());
+        } catch (QueryException $e) {
+            if (DatabaseErrors::isUniqueConstraintViolation($e)) {
+                throw ValidationException::withMessages([
+                    'file_number' => ['The file number has already been taken.'],
+                ]);
+            }
+
+            throw $e;
+        }
+
+        $patient = $result['patient'];
+        $event = $result['event'];
+
+        if ($event !== null) {
+            $this->auditService->record(
+                event: 'patient.clinical_profile.updated',
+                actorDoctorId: $actor->doctor_id,
+                targetType: 'patient',
+                targetId: $patient->patient_id,
+                metadata: [
+                    'event_id' => $event->event_id,
+                    'changed_fields' => $event->changed_fields,
+                ],
+                ipAddress: $request->ip(),
+            );
+        }
+
+        return ApiResponse::success([
+            'patient' => new PatientResource($patient),
+            'event' => $event !== null ? new PatientClinicalProfileEventResource($event) : null,
+        ], 'Patient clinical profile updated successfully.');
+    }
+
+    /**
+     * List append-only clinical profile change history for a patient (newest first).
+     */
+    public function clinicalProfileHistory(Request $request, string $patient_id): JsonResponse
+    {
+        $patient = Patient::findOrFail($patient_id);
+        Gate::authorize('view', $patient);
+
+        $events = $this->patientService->getClinicalProfileHistory($patient->patient_id);
+
+        /** @var list<array<string, mixed>> $items */
+        $items = PatientClinicalProfileEventResource::collection($events)->resolve();
+
+        $meta = [
+            'total_events' => count($items),
+        ];
+
+        return ApiResponse::success($items, null, 200, $meta);
     }
 
     /**

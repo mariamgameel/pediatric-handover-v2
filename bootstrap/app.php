@@ -109,6 +109,16 @@ return Application::configure(basePath: dirname(__DIR__))
                 );
             }
 
+            if ($e instanceof \App\Exceptions\ClinicalProfileConflictException) {
+                return ApiResponse::error(
+                    $e->getMessage(),
+                    'clinical_profile_conflict',
+                    409,
+                    null,
+                    ['current_last_event_id' => $e->currentLastEventId]
+                );
+            }
+
             if ($e instanceof AuthorizationException || $e instanceof AccessDeniedHttpException) {
                 return ApiResponse::error('This action is unauthorized.', 'forbidden', 403);
             }

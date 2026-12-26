@@ -412,9 +412,16 @@ describe('Phase 2 — Patients, Clinical Timeline, Idempotent Submit & Correctio
       }),
     ).not.toBeInTheDocument();
 
-    // No edit or delete buttons anywhere
-    expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
+    // No edit or delete buttons on clinical updates in the timeline (immutability)
+    const timelineSection = screen.getByRole('region', {
+      name: en.updates.timelineTitle,
+    });
+    expect(
+      within(timelineSection).queryByRole('button', { name: /edit/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(timelineSection).queryByRole('button', { name: /delete/i }),
+    ).not.toBeInTheDocument();
 
     // Expand "Corrected (1)" -> fetches GET /updates/{id} and lists corrections[]
     const correctedBtn = within(ownOriginalCard).getByRole('button', {

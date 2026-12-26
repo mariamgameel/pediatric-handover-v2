@@ -64,7 +64,11 @@ class OpenApiDocumentEnricher
         $components->addSchema('DeviceTokenResource', Schema::fromType($this->deviceTokenResourceType()));
         $components->addSchema('AdminDoctorResource', Schema::fromType($this->adminDoctorResourceType()));
         $components->addSchema('DoctorDirectoryResource', Schema::fromType($this->doctorDirectoryResourceType()));
-        $components->addSchema('PatientResource', Schema::fromType($this->patientResourceType()));
+        $components->addSchema('PatientResource', Schema::fromType($this->patientResourceType($components)));
+        $components->addSchema('PatientResponsibleDoctor', Schema::fromType($this->patientResponsibleDoctorType()));
+        $components->addSchema('PatientLatestWeight', Schema::fromType($this->patientLatestWeightType()));
+        $components->addSchema('PatientClinicalProfileEventResource', Schema::fromType($this->patientClinicalProfileEventResourceType($components)));
+        $components->addSchema('PatientClinicalProfileHistoryMeta', Schema::fromType($this->patientClinicalProfileHistoryMetaType()));
         $components->addSchema('PatientStatusEventResource', Schema::fromType($this->patientStatusEventResourceType($components)));
         $components->addSchema('PatientStatusHistoryMeta', Schema::fromType($this->patientStatusHistoryMetaType()));
         $components->addSchema('PatientSummary', Schema::fromType($this->patientSummaryType()));
@@ -325,12 +329,43 @@ class OpenApiDocumentEnricher
                 ]);
                 break;
 
+            case 'PATCH /patients/{patient_id}/clinical-profile':
+                $operation->tags = ['Patients'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(200, 'Patient clinical profile fields updated (demographics remain admin-only). Requires `last_event_id` for optimistic concurrency control.', $this->objectOf([
+                        'patient' => $this->ref('PatientResource', $components),
+                        'event' => $this->ref('PatientClinicalProfileEventResource', $components),
+                    ])),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(403, 'Pending approval (`account_pending_approval`) or unauthorized (`forbidden`).', $components),
+                    $this->errorResponse(404, 'Patient not found (`not_found`).', $components),
+                    $this->errorResponse(409, 'Stale `last_event_id` — another clinician updated the clinical profile (`clinical_profile_conflict`, with `meta.current_last_event_id`).', $components),
+                    $this->errorResponse(422, 'Validation failed (`validation_failed`), including missing `last_event_id`, prohibited demographic fields, duplicate `file_number`, inactive `responsible_doctor_id`, or allergy status/list mismatch (explicit `allergies: []` required when leaving `has_allergies`).', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
+            case 'GET /patients/{patient_id}/clinical-profile-history':
+                $operation->tags = ['Patients'];
+                $this->replaceResponses($operation, [
+                    $this->successResponse(
+                        200,
+                        'Chronological append-only clinical profile change history (newest first) with exact old and new field values.',
+                        (new ArrayType())->setItems($this->ref('PatientClinicalProfileEventResource', $components)),
+                        $this->ref('PatientClinicalProfileHistoryMeta', $components)
+                    ),
+                    $this->errorResponse(401, 'Unauthenticated (`unauthenticated`).', $components),
+                    $this->errorResponse(404, 'Patient not found (`not_found`).', $components),
+                    $this->rateLimitResponse($components),
+                ]);
+                break;
+
             case 'GET /doctors/directory':
                 $operation->tags = ['Doctors Directory'];
                 $this->replaceResponses($operation, [
                     $this->successResponse(
                         200,
-                        'Minimal directory of approved and deactivated doctors (pending accounts excluded; no email, phone, or admin fields).',
+                        'Minimal directory of approved and deactivated doctors (pending accounts excluded; pass `active_only=true` to exclude deactivated doctors; no email, phone, or admin fields).',
                         (new ArrayType())->setItems($this->ref('DoctorDirectoryResource', $components)),
                         $this->ref('PageMeta', $components)
                     ),
@@ -937,7 +972,7 @@ class OpenApiDocumentEnricher
             ->setRequired(['doctor_id', 'full_name', 'is_deactivated']);
     }
 
-    private function patientResourceType(): ObjectType
+    private function patientResourceType(Components $components): ObjectType
     {
         return (new ObjectType())
             ->addProperty('patient_id', (new StringType())->example('PAT-10001'))
@@ -949,13 +984,67 @@ class OpenApiDocumentEnricher
             ->addProperty('status_changed_at', (new StringType())->format('date-time')->nullable(true))
             ->addProperty('transfer_destination', (new StringType())->nullable(true)->example('PICU Ward B'))
             ->addProperty('status_note', (new StringType())->nullable(true))
+            ->addProperty('file_number', (new StringType())->nullable(true)->example('FILE-2026-0042'))
+            ->addProperty('bed_number', (new StringType())->nullable(true)->example('PICU-B4'))
+            ->addProperty('main_diagnosis', (new StringType())->nullable(true)->example('Acute bronchiolitis'))
+            ->addProperty('associated_diagnoses', (new ArrayType())->setItems(new StringType()))
+            ->addProperty('allergy_status', (new StringType())->enum(['unknown', 'none_known', 'has_allergies'])->example('unknown'))
+            ->addProperty('allergies', (new ArrayType())->setItems(new StringType()))
+            ->addProperty('responsible_doctor_id', (new StringType())->nullable(true)->example('DOC-10001'))
+            ->addProperty('responsible_doctor', $this->ref('PatientResponsibleDoctor', $components)->nullable(true))
+            ->addProperty('latest_weight', $this->ref('PatientLatestWeight', $components)->nullable(true))
+            ->addProperty('clinical_profile_last_event_id', (new StringType())->nullable(true)->example('01JFN5X0Q2M8T7R4V9W1Y3Z5AB')->setDescription('Latest ULID event_id from clinical profile history (or null if none). Pass as `last_event_id` in `PATCH /patients/{patient_id}/clinical-profile`.'))
             ->addProperty('created_at', (new StringType())->format('date-time')->example('2026-11-20T18:00:00Z'))
             ->addProperty('updated_at', (new StringType())->format('date-time')->example('2026-11-20T18:00:00Z'))
             ->setRequired([
                 'patient_id', 'full_name', 'date_of_birth', 'gender',
                 'status', 'admitted_at', 'status_changed_at', 'transfer_destination', 'status_note',
+                'file_number', 'bed_number', 'main_diagnosis', 'associated_diagnoses',
+                'allergy_status', 'allergies', 'responsible_doctor_id', 'responsible_doctor',
+                'latest_weight', 'clinical_profile_last_event_id',
                 'created_at', 'updated_at',
             ]);
+    }
+
+    private function patientResponsibleDoctorType(): ObjectType
+    {
+        return (new ObjectType())
+            ->addProperty('doctor_id', (new StringType())->example('DOC-10001'))
+            ->addProperty('full_name', (new StringType())->example('Dr. Nadia Hassan'))
+            ->addProperty('is_active', (new BooleanType())->example(true))
+            ->setRequired(['doctor_id', 'full_name', 'is_active']);
+    }
+
+    private function patientLatestWeightType(): ObjectType
+    {
+        return (new ObjectType())
+            ->addProperty('observation_id', (new StringType())->example('01JFN5X0Q2M8T7R4V9W1Y3Z5CD'))
+            ->addProperty('update_id', (new StringType())->example('01JFN5X0Q2M8T7R4V9W1Y3Z5AB'))
+            ->addProperty('value', (new \Dedoc\Scramble\Support\Generator\Types\NumberType())->example(8.5))
+            ->addProperty('unit', (new StringType())->example('kg'))
+            ->addProperty('observed_at', (new StringType())->format('date-time')->example('2026-12-20T09:30:00Z'))
+            ->addProperty('source_corrected', (new BooleanType())->example(false)->setDescription('True when the source clinical update was later corrected without providing a replacement weight observation; clinicians should verify the weight.'))
+            ->setRequired(['observation_id', 'update_id', 'value', 'unit', 'observed_at', 'source_corrected']);
+    }
+
+    private function patientClinicalProfileEventResourceType(Components $components): ObjectType
+    {
+        return (new ObjectType())
+            ->addProperty('event_id', (new StringType())->example('01JFN5X0Q2M8T7R4V9W1Y3Z5AB'))
+            ->addProperty('patient_id', (new StringType())->example('PAT-10001'))
+            ->addProperty('changed_fields', (new ArrayType())->setItems(new StringType()))
+            ->addProperty('old_values', new ObjectType())
+            ->addProperty('new_values', new ObjectType())
+            ->addProperty('changed_by', $this->ref('ClinicalUpdateAuthor', $components))
+            ->addProperty('created_at', (new StringType())->format('date-time')->example('2026-12-20T10:00:00Z'))
+            ->setRequired(['event_id', 'patient_id', 'changed_fields', 'old_values', 'new_values', 'changed_by', 'created_at']);
+    }
+
+    private function patientClinicalProfileHistoryMetaType(): ObjectType
+    {
+        return (new ObjectType())
+            ->addProperty('total_events', (new IntegerType())->example(2))
+            ->setRequired(['total_events']);
     }
 
     private function patientStatusEventResourceType(Components $components): ObjectType

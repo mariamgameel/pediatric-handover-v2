@@ -10,14 +10,20 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRightLeft,
+  BedDouble,
   Calendar,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
   FilePlus2,
+  FileText,
   Filter,
   History,
   Info,
   MessageSquareText,
+  Pencil,
+  Scale,
+  Stethoscope,
   X,
 } from 'lucide-react';
 import { getErrorMessage, isApiClientError } from '@/api/errors';
@@ -38,6 +44,8 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/StateViews';
 import { useToast } from '@/components/ToastProvider';
 import { useAuth } from '@/features/auth/AuthContext';
 import { ChangePatientStatusModal } from '@/features/patients/ChangePatientStatusModal';
+import { EditClinicalProfileModal } from '@/features/patients/EditClinicalProfileModal';
+import { PatientAllergyBanner } from '@/features/patients/PatientAllergyBanner';
 import { PatientStatusBadge } from '@/features/patients/PatientStatusBadge';
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
 import { formatMessage } from '@/i18n/en';
@@ -213,6 +221,119 @@ function StatusHistoryPanel({ patientId }: { patientId: string }) {
   );
 }
 
+function ClinicalProfileHistoryPanel({ patientId }: { patientId: string }) {
+  const { t } = useI18n();
+  const historyQuery = useQuery({
+    queryKey: queryKeys.patients.clinicalProfileHistory(patientId),
+    queryFn: () => patientsApi.getPatientClinicalProfileHistory(patientId),
+  });
+
+  const fieldLabel = (field: string): string => {
+    const names = t.patients.clinicalFieldNames as Record<string, string>;
+    return names[field] ?? field;
+  };
+
+  const formatFieldValue = (field: string, value: unknown): string => {
+    if (value === null || value === undefined || value === '') {
+      return t.patients.clinicalProfileValueEmpty;
+    }
+    if (Array.isArray(value)) {
+      return value.length > 0
+        ? value.map(String).join(', ')
+        : t.patients.clinicalProfileValueEmpty;
+    }
+    if (field === 'allergy_status') {
+      if (value === 'unknown') return t.patients.allergyUnknownBadge;
+      if (value === 'none_known') return t.patients.allergyNoneKnownBadge;
+      if (value === 'has_allergies') return t.patients.allergyHasAllergiesTitle;
+    }
+    return String(value);
+  };
+
+  if (historyQuery.isLoading) {
+    return (
+      <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+        <Skeleton className="h-4 w-48" />
+        <Skeleton className="h-12 w-full" />
+      </div>
+    );
+  }
+
+  if (historyQuery.isError) {
+    return (
+      <div
+        role="alert"
+        className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200"
+      >
+        <span>{t.patients.clinicalProfileHistoryError}</span>
+        <button
+          type="button"
+          onClick={() => void historyQuery.refetch()}
+          className="font-semibold underline"
+        >
+          {t.app.retry}
+        </button>
+      </div>
+    );
+  }
+
+  const events = historyQuery.data?.data ?? [];
+
+  return (
+    <div className="mt-3 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+        {t.patients.clinicalProfileHistoryTitle}
+      </h3>
+
+      {events.length === 0 ? (
+        <p className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
+          {t.patients.clinicalProfileHistoryEmpty}
+        </p>
+      ) : (
+        <ol className="space-y-2">
+          {events.map((ev) => (
+            <li
+              key={ev.event_id}
+              className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-800/40"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {formatMessage(t.patients.clinicalProfileChangedBy, {
+                    doctor: ev.changed_by.full_name || ev.changed_by.doctor_id,
+                  })}{' '}
+                  (<bdi dir="ltr" className="font-mono font-normal">{ev.changed_by.doctor_id}</bdi>)
+                </span>
+                <time
+                  dateTime={ev.created_at}
+                  className="text-slate-600 dark:text-slate-400"
+                >
+                  {formatHospitalDateTime(ev.created_at)}
+                </time>
+              </div>
+              <ul className="mt-1.5 space-y-1 text-slate-700 dark:text-slate-300">
+                {ev.changed_fields.map((field) => (
+                  <li key={field} className="flex flex-wrap items-baseline gap-1.5">
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      {fieldLabel(field)}:
+                    </span>
+                    <span className="text-slate-500 line-through dark:text-slate-400" dir="auto">
+                      {formatFieldValue(field, ev.old_values[field])}
+                    </span>
+                    <span aria-hidden="true">→</span>
+                    <span className="font-semibold text-slate-900 dark:text-slate-100" dir="auto">
+                      {formatFieldValue(field, ev.new_values[field])}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 function isProxyAdmissionDate(patient: Patient): boolean {
   if (!patient.admitted_at || patient.status_changed_at) {
     return false;
@@ -228,20 +349,26 @@ function isProxyAdmissionDate(patient: Patient): boolean {
 function PatientHeader({
   patient,
   onOpenChangeStatus,
+  onOpenEditClinicalProfile,
 }: {
   patient: Patient;
   onOpenChangeStatus: () => void;
+  onOpenEditClinicalProfile: () => void;
 }) {
   const { t } = useI18n();
   const [showStatusHistory, setShowStatusHistory] = useState(false);
+  const [showProfileHistory, setShowProfileHistory] = useState(false);
 
   const isMale = patient.gender === 'male';
   const age = formatPediatricAge(patient.date_of_birth);
   const dob = formatHospitalDate(patient.date_of_birth);
   const isProxyAdmittedAt = isProxyAdmissionDate(patient);
+  const associatedDiagnoses = Array.isArray(patient.associated_diagnoses)
+    ? patient.associated_diagnoses
+    : [];
 
   return (
-    <header className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+    <header className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -268,6 +395,23 @@ function PatientHeader({
             >
               {patient.patient_id}
             </bdi>
+            {patient.file_number && (
+              <span className="inline-flex items-center gap-1 text-xs">
+                <FileText className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                <span>{t.patients.fileNumberLabel}:</span>{' '}
+                <bdi dir="ltr" className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                  {patient.file_number}
+                </bdi>
+              </span>
+            )}
+            {patient.bed_number && (
+              <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+                <BedDouble className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                <span>
+                  {t.patients.bedNumberLabel}: {patient.bed_number}
+                </span>
+              </span>
+            )}
             <span>
               {t.patients.ageLabel}:{' '}
               <strong className="font-semibold text-slate-900 dark:text-slate-100">
@@ -336,10 +480,40 @@ function PatientHeader({
               type="button"
               variant="secondary"
               size="sm"
+              onClick={onOpenEditClinicalProfile}
+              leftIcon={<Pencil className="h-4 w-4" aria-hidden="true" />}
+            >
+              {t.patients.editClinicalProfileAction}
+            </Button>
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
               onClick={onOpenChangeStatus}
               leftIcon={<ArrowRightLeft className="h-4 w-4" aria-hidden="true" />}
             >
               {t.patients.changeStatusAction}
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-expanded={showProfileHistory}
+              onClick={() => setShowProfileHistory((prev) => !prev)}
+              leftIcon={<ClipboardList className="h-4 w-4" aria-hidden="true" />}
+            >
+              <span>
+                {showProfileHistory
+                  ? t.patients.clinicalProfileHistoryToggleHide
+                  : t.patients.clinicalProfileHistoryToggleShow}
+              </span>
+              {showProfileHistory ? (
+                <ChevronUp className="ms-1 h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="ms-1 h-3.5 w-3.5" aria-hidden="true" />
+              )}
             </Button>
 
             <Button
@@ -371,6 +545,129 @@ function PatientHeader({
         </div>
       </div>
 
+      {/* Prominent allergy safety banner */}
+      <PatientAllergyBanner
+        status={patient.allergy_status}
+        allergies={patient.allergies}
+      />
+
+      {/* Clinical profile summary cards: Latest Weight, Responsible Doctor, Diagnoses */}
+      <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3.5 sm:grid-cols-2 lg:grid-cols-3 dark:border-slate-800">
+        {/* Latest weight (derived from clinical observations) */}
+        <div
+          data-testid="patient-latest-weight-card"
+          className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40"
+        >
+          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+            <Scale className="h-3.5 w-3.5 text-clinical-600 dark:text-clinical-400" aria-hidden="true" />
+            <span>{t.patients.latestWeightLabel}</span>
+          </div>
+          {patient.latest_weight ? (
+            <div className="mt-1 space-y-1">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span
+                  dir="ltr"
+                  className="text-base font-bold text-slate-900 dark:text-slate-50"
+                >
+                  {patient.latest_weight.value} {patient.latest_weight.unit}
+                </span>
+                <time
+                  dateTime={patient.latest_weight.observed_at}
+                  title={formatHospitalDateTime(patient.latest_weight.observed_at)}
+                  className="text-xs text-slate-600 dark:text-slate-400"
+                >
+                  {formatMessage(t.patients.latestWeightRecordedOn, {
+                    date: formatHospitalDate(patient.latest_weight.observed_at),
+                  })}
+                </time>
+              </div>
+              {patient.latest_weight.source_corrected && (
+                <div
+                  role="alert"
+                  data-testid="verify-weight-warning"
+                  className="inline-flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
+                  title={t.patients.latestWeightVerifyHint}
+                >
+                  <AlertTriangle
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+                    aria-hidden="true"
+                  />
+                  <span>{t.patients.latestWeightVerifyWarning}</span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              {t.patients.latestWeightEmpty}
+            </p>
+          )}
+        </div>
+
+        {/* Responsible doctor */}
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+            <Stethoscope className="h-3.5 w-3.5 text-clinical-600 dark:text-clinical-400" aria-hidden="true" />
+            <span>{t.patients.responsibleDoctorLabel}</span>
+          </div>
+          {patient.responsible_doctor ? (
+            <div className="mt-1 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {patient.responsible_doctor.full_name}
+                </span>
+                {!patient.responsible_doctor.is_active && (
+                  <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                    {t.patients.responsibleDoctorInactiveBadge}
+                  </span>
+                )}
+              </div>
+              <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                <bdi dir="ltr">{patient.responsible_doctor.doctor_id}</bdi>
+              </p>
+            </div>
+          ) : (
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              {t.patients.responsibleDoctorUnassigned}
+            </p>
+          )}
+        </div>
+
+        {/* Diagnoses */}
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 sm:col-span-2 lg:col-span-1 dark:border-slate-800 dark:bg-slate-800/40">
+          <div className="text-xs font-medium text-slate-600 dark:text-slate-400">
+            {t.patients.mainDiagnosisLabel}
+          </div>
+          <p
+            dir="auto"
+            className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100"
+          >
+            {patient.main_diagnosis || t.patients.clinicalProfileValueEmpty}
+          </p>
+          {associatedDiagnoses.length > 0 && (
+            <div className="mt-2 space-y-1">
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                {t.patients.associatedDiagnosesLabel}
+              </p>
+              <ul className="flex flex-wrap gap-1">
+                {associatedDiagnoses.map((diag) => (
+                  <li
+                    key={diag}
+                    dir="auto"
+                    className="inline-flex items-center rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    {diag}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {showProfileHistory && (
+        <ClinicalProfileHistoryPanel patientId={patient.patient_id} />
+      )}
+
       {showStatusHistory && <StatusHistoryPanel patientId={patient.patient_id} />}
     </header>
   );
@@ -393,6 +690,7 @@ export function PatientDetailPage() {
     null,
   );
   const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const [clinicalProfileModalOpen, setClinicalProfileModalOpen] = useState(false);
 
   // Timeline filters
   const [sincePreset, setSincePreset] = useState<SincePreset>('all');
@@ -419,6 +717,7 @@ export function PatientDetailPage() {
     setCorrectingUpdate(null);
     setHighlightedUpdateId(null);
     setStatusModalOpen(false);
+    setClinicalProfileModalOpen(false);
   }, [patientId]);
 
   const patientQuery = useQuery({
@@ -620,6 +919,19 @@ export function PatientDetailPage() {
         });
       }
 
+      const hasWeightObservation = Boolean(
+        createdUpdate.observations?.some((obs) => obs.type === 'weight'),
+      );
+      if (hasWeightObservation || wasCorrection) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.patients.detail(patientId),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.patients.all,
+          refetchType: 'inactive',
+        });
+      }
+
       setCorrectingUpdate(null);
 
       if (meta.replayed) {
@@ -692,6 +1004,13 @@ export function PatientDetailPage() {
           <PatientHeader
             patient={patient}
             onOpenChangeStatus={() => setStatusModalOpen(true)}
+            onOpenEditClinicalProfile={() => setClinicalProfileModalOpen(true)}
+          />
+
+          <EditClinicalProfileModal
+            open={clinicalProfileModalOpen}
+            patient={patient}
+            onClose={() => setClinicalProfileModalOpen(false)}
           />
 
           <ChangePatientStatusModal

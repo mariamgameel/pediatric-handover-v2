@@ -9,6 +9,8 @@ export const queryKeys = {
     detail: (patientId: string) => ['patients', 'detail', patientId] as const,
     statusHistory: (patientId: string) =>
       ['patients', 'status-history', patientId] as const,
+    clinicalProfileHistory: (patientId: string) =>
+      ['patients', 'clinical-profile-history', patientId] as const,
   },
   updates: {
     all: ['updates'] as const,

@@ -9,6 +9,104 @@ use Illuminate\Validation\Rule;
 class PatientRules
 {
     /**
+     * Ordered list of doctor-editable clinical profile fields on patients.
+     *
+     * @var list<string>
+     */
+    public const CLINICAL_PROFILE_FIELDS = [
+        'file_number',
+        'bed_number',
+        'main_diagnosis',
+        'associated_diagnoses',
+        'allergy_status',
+        'allergies',
+        'responsible_doctor_id',
+    ];
+
+    /**
+     * Normalize an optional scalar string field (trimmed, empty becomes null).
+     */
+    public static function normalizeNullableString(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        return $trimmed !== '' ? $trimmed : null;
+    }
+
+    /**
+     * Normalize a list of strings: trim items, drop empty values, and deduplicate case-insensitively.
+     *
+     * @return list<string>
+     */
+    public static function normalizeStringList(mixed $value): array
+    {
+        if (! is_array($value)) {
+            return [];
+        }
+
+        $seen = [];
+        $result = [];
+
+        foreach ($value as $item) {
+            if (! is_string($item)) {
+                continue;
+            }
+
+            $trimmed = trim($item);
+            if ($trimmed === '') {
+                continue;
+            }
+
+            $key = mb_strtolower($trimmed, 'UTF-8');
+            if (isset($seen[$key])) {
+                continue;
+            }
+
+            $seen[$key] = true;
+            $result[] = $trimmed;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Rules for optional patient clinical profile fields.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public static function clinicalProfileRules(?string $ignorePatientId = null, bool $allowNullableAllergyStatus = false): array
+    {
+        $doctorIdMaxLength = (int) config('hospital.doctor_id_max_length', 64);
+        /** @var list<string> $allowedAllergyStatuses */
+        $allowedAllergyStatuses = config('hospital.allergy_statuses', ['unknown', 'none_known', 'has_allergies']);
+
+        $fileNumberUniqueRule = Rule::unique('patients', 'file_number');
+        if ($ignorePatientId !== null && $ignorePatientId !== '') {
+            $fileNumberUniqueRule = $fileNumberUniqueRule->ignore($ignorePatientId, 'patient_id');
+        }
+
+        $allergyStatusRules = $allowNullableAllergyStatus
+            ? ['sometimes', 'nullable', 'string', Rule::in($allowedAllergyStatuses)]
+            : ['sometimes', 'required', 'string', Rule::in($allowedAllergyStatuses)];
+
+        return [
+            'file_number' => ['sometimes', 'nullable', 'string', 'max:64', $fileNumberUniqueRule],
+            'bed_number' => ['sometimes', 'nullable', 'string', 'max:64'],
+            'main_diagnosis' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'associated_diagnoses' => ['sometimes', 'nullable', 'array', 'max:30'],
+            'associated_diagnoses.*' => ['required', 'string', 'max:255'],
+            'allergy_status' => $allergyStatusRules,
+            'allergies' => ['sometimes', 'nullable', 'array', 'max:30'],
+            'allergies.*' => ['required', 'string', 'max:255'],
+            'responsible_doctor_id' => ['sometimes', 'nullable', 'string', 'max:' . $doctorIdMaxLength],
+        ];
+    }
+
+    /**
      * Common rules for patient demographic attributes.
      *
      * @return array<string, list<mixed>>
@@ -87,7 +185,7 @@ class PatientRules
             ],
             'transfer_destination' => ['required_if:status,transferred', 'nullable', 'string', 'max:255'],
             'status_note' => ['sometimes', 'nullable', 'string', 'max:500'],
-        ]);
+        ], self::clinicalProfileRules(ignorePatientId: null, allowNullableAllergyStatus: true));
     }
 
     /**

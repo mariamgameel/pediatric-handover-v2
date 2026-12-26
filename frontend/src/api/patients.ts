@@ -1,10 +1,13 @@
 import { apiRequest } from './client';
 import type {
+  AllergyStatus,
   ApiResponseResult,
   Gender,
   PagePaginationMeta,
   Patient,
   PatientAdmissionStatus,
+  PatientClinicalProfileEvent,
+  PatientClinicalProfileHistoryMeta,
   PatientStatusEvent,
   PatientStatusHistoryMeta,
 } from './types';
@@ -31,6 +34,29 @@ export interface CreatePatientPayload {
   admitted_at?: string | null;
   transfer_destination?: string | null;
   status_note?: string | null;
+  file_number?: string | null;
+  bed_number?: string | null;
+  main_diagnosis?: string | null;
+  associated_diagnoses?: string[];
+  allergy_status?: AllergyStatus;
+  allergies?: string[];
+  responsible_doctor_id?: string | null;
+}
+
+export interface UpdatePatientClinicalProfilePayload {
+  last_event_id: string | null;
+  file_number?: string | null;
+  bed_number?: string | null;
+  main_diagnosis?: string | null;
+  associated_diagnoses?: string[];
+  allergy_status?: AllergyStatus;
+  allergies?: string[];
+  responsible_doctor_id?: string | null;
+}
+
+export interface UpdatePatientClinicalProfileResponseData {
+  patient: Patient;
+  event: PatientClinicalProfileEvent | null;
 }
 
 export interface ChangePatientStatusPayload {
@@ -79,6 +105,23 @@ export function createPatient(
         ? { transfer_destination: payload.transfer_destination }
         : {}),
       ...(payload.status_note ? { status_note: payload.status_note } : {}),
+      ...(payload.file_number ? { file_number: payload.file_number } : {}),
+      ...(payload.bed_number ? { bed_number: payload.bed_number } : {}),
+      ...(payload.main_diagnosis
+        ? { main_diagnosis: payload.main_diagnosis }
+        : {}),
+      ...(payload.associated_diagnoses && payload.associated_diagnoses.length > 0
+        ? { associated_diagnoses: payload.associated_diagnoses }
+        : {}),
+      ...(payload.allergy_status && payload.allergy_status !== 'unknown'
+        ? { allergy_status: payload.allergy_status }
+        : {}),
+      ...(payload.allergies && payload.allergies.length > 0
+        ? { allergies: payload.allergies }
+        : {}),
+      ...(payload.responsible_doctor_id
+        ? { responsible_doctor_id: payload.responsible_doctor_id }
+        : {}),
     },
   });
 }
@@ -94,6 +137,54 @@ export function getPatient(
       signal,
     },
   );
+}
+
+export function updatePatientClinicalProfile(
+  patientId: string,
+  payload: UpdatePatientClinicalProfilePayload,
+): Promise<ApiResponseResult<UpdatePatientClinicalProfileResponseData>> {
+  const body: Record<string, unknown> = {
+    last_event_id: payload.last_event_id,
+  };
+
+  if (payload.file_number !== undefined) body.file_number = payload.file_number;
+  if (payload.bed_number !== undefined) body.bed_number = payload.bed_number;
+  if (payload.main_diagnosis !== undefined) {
+    body.main_diagnosis = payload.main_diagnosis;
+  }
+  if (payload.associated_diagnoses !== undefined) {
+    body.associated_diagnoses = payload.associated_diagnoses;
+  }
+  if (payload.allergy_status !== undefined) {
+    body.allergy_status = payload.allergy_status;
+  }
+  if (payload.allergies !== undefined) body.allergies = payload.allergies;
+  if (payload.responsible_doctor_id !== undefined) {
+    body.responsible_doctor_id = payload.responsible_doctor_id;
+  }
+
+  return apiRequest<UpdatePatientClinicalProfileResponseData>(
+    `/patients/${encodeURIComponent(patientId)}/clinical-profile`,
+    {
+      method: 'PATCH',
+      body,
+    },
+  );
+}
+
+export function getPatientClinicalProfileHistory(
+  patientId: string,
+  signal?: AbortSignal,
+): Promise<
+  ApiResponseResult<PatientClinicalProfileEvent[], PatientClinicalProfileHistoryMeta>
+> {
+  return apiRequest<
+    PatientClinicalProfileEvent[],
+    PatientClinicalProfileHistoryMeta
+  >(`/patients/${encodeURIComponent(patientId)}/clinical-profile-history`, {
+    method: 'GET',
+    signal,
+  });
 }
 
 export function changePatientStatus(

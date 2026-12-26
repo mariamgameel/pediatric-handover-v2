@@ -28,6 +28,7 @@ class PatientPolicyTest extends TestCase
         $this->assertTrue($this->policy->viewAny($doctor));
         $this->assertTrue($this->policy->view($doctor, $patient));
         $this->assertTrue($this->policy->create($doctor));
+        $this->assertTrue($this->policy->updateClinicalProfile($doctor, $patient));
         $this->assertFalse($this->policy->update($doctor, $patient));
         $this->assertFalse($this->policy->delete($doctor, $patient));
     }
@@ -41,6 +42,7 @@ class PatientPolicyTest extends TestCase
         $this->assertTrue($this->policy->viewAny($admin));
         $this->assertTrue($this->policy->view($admin, $patient));
         $this->assertTrue($this->policy->create($admin));
+        $this->assertTrue($this->policy->updateClinicalProfile($admin, $patient));
         $this->assertTrue($this->policy->update($admin, $patient));
         $this->assertTrue($this->policy->delete($admin, $patient));
     }

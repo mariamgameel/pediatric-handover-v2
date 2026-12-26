@@ -25,6 +25,7 @@ import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
 import { formatMessage } from '@/i18n/en';
 import { useI18n } from '@/i18n/I18nContext';
 import { formatHospitalDate, formatPediatricAge } from '@/lib/datetime';
+import { PatientAllergyBadge } from './PatientAllergyBanner';
 import { PatientStatusBadge } from './PatientStatusBadge';
 
 const PER_PAGE = 20;
@@ -86,10 +87,34 @@ function PatientRow({ patient }: { patient: Patient }) {
             </h2>
             <GenderBadge gender={patient.gender} />
             <PatientStatusBadge status={patient.status} />
+            <PatientAllergyBadge
+              status={patient.allergy_status}
+              allergies={patient.allergies}
+            />
           </div>
-          <p className="font-mono text-xs text-slate-600 dark:text-slate-400">
-            <bdi dir="ltr">{patient.patient_id}</bdi>
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+            <bdi dir="ltr" className="font-mono">
+              {patient.patient_id}
+            </bdi>
+            {patient.file_number && (
+              <span>
+                {t.patients.fileNumberLabel}:{' '}
+                <bdi dir="ltr" className="font-mono font-medium">
+                  {patient.file_number}
+                </bdi>
+              </span>
+            )}
+            {patient.bed_number && (
+              <span className="font-medium text-slate-800 dark:text-slate-200">
+                {t.patients.bedNumberLabel}: {patient.bed_number}
+              </span>
+            )}
+            {patient.main_diagnosis && (
+              <span dir="auto" className="truncate">
+                {patient.main_diagnosis}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-2.5 sm:border-t-0 sm:pt-0 dark:border-slate-800">

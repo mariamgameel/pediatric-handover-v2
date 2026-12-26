@@ -24,6 +24,7 @@ import { RateLimitBanner } from '@/components/RateLimitBanner';
 import { EmptyState, ErrorState, Skeleton } from '@/components/StateViews';
 import { useToast } from '@/components/ToastProvider';
 import { ChangePatientStatusModal } from '@/features/patients/ChangePatientStatusModal';
+import { PatientAllergyBadge } from '@/features/patients/PatientAllergyBanner';
 import { PatientStatusBadge } from '@/features/patients/PatientStatusBadge';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
@@ -330,6 +331,10 @@ export function AdminPatientsPage() {
                             : t.patients.genderFemale}
                         </span>
                         <PatientStatusBadge status={patient.status} />
+                        <PatientAllergyBadge
+                          status={patient.allergy_status}
+                          allergies={patient.allergies}
+                        />
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
@@ -339,6 +344,22 @@ export function AdminPatientsPage() {
                         >
                           {patient.patient_id}
                         </bdi>
+                        {patient.file_number && (
+                          <span>
+                            {t.patients.fileNumberLabel}:{' '}
+                            <bdi dir="ltr" className="font-mono font-medium">
+                              {patient.file_number}
+                            </bdi>
+                          </span>
+                        )}
+                        {patient.bed_number && (
+                          <span>
+                            {t.patients.bedNumberLabel}:{' '}
+                            <strong className="text-slate-900 dark:text-slate-100">
+                              {patient.bed_number}
+                            </strong>
+                          </span>
+                        )}
                         <span>
                           {t.patients.ageLabel}:{' '}
                           <strong className="text-slate-900 dark:text-slate-100">

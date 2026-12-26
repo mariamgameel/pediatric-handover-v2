@@ -7,6 +7,7 @@ import type {
 
 export interface ListDoctorDirectoryParams {
   search?: string;
+  active_only?: boolean;
   per_page?: number;
   page?: number;
 }
@@ -21,6 +22,7 @@ export function listDoctorDirectory(
       method: 'GET',
       query: {
         search: params.search?.trim() || undefined,
+        active_only: params.active_only ? 'true' : undefined,
         per_page: params.per_page,
         page: params.page,
       },

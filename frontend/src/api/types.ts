@@ -15,6 +15,7 @@ export type ApiErrorCode =
   | 'password_change_not_allowed'
   | 'idempotency_key_conflict'
   | 'patient_has_clinical_updates'
+  | 'clinical_profile_conflict'
   | 'cannot_deactivate_self'
   | 'doctor_already_deactivated'
   | 'doctor_not_deactivated'
@@ -92,6 +93,23 @@ export type Gender = 'male' | 'female';
 
 export type PatientAdmissionStatus = 'admitted' | 'transferred' | 'discharged';
 
+export type AllergyStatus = 'unknown' | 'none_known' | 'has_allergies';
+
+export interface PatientResponsibleDoctor {
+  doctor_id: string;
+  full_name: string;
+  is_active: boolean;
+}
+
+export interface PatientLatestWeight {
+  observation_id: string;
+  update_id: string;
+  value: number;
+  unit: string;
+  observed_at: string;
+  source_corrected: boolean;
+}
+
 export interface Patient {
   patient_id: string;
   full_name: string;
@@ -102,8 +120,36 @@ export interface Patient {
   status_changed_at?: string | null;
   transfer_destination?: string | null;
   status_note?: string | null;
+  file_number?: string | null;
+  bed_number?: string | null;
+  main_diagnosis?: string | null;
+  associated_diagnoses?: string[];
+  allergy_status?: AllergyStatus;
+  allergies?: string[];
+  responsible_doctor_id?: string | null;
+  responsible_doctor?: PatientResponsibleDoctor | null;
+  latest_weight?: PatientLatestWeight | null;
+  clinical_profile_last_event_id?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface PatientClinicalProfileEvent {
+  event_id: string;
+  patient_id: string;
+  changed_fields: string[];
+  old_values: Record<string, unknown>;
+  new_values: Record<string, unknown>;
+  changed_by: {
+    doctor_id: string;
+    full_name: string;
+    is_deactivated: boolean;
+  };
+  created_at: string;
+}
+
+export interface PatientClinicalProfileHistoryMeta {
+  total_events: number;
 }
 
 export interface PatientStatusEvent {
